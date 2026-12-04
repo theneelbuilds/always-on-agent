@@ -5,12 +5,18 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).parent
-AGENT_HOME = ROOT / "data" / "agent-home"
-WORKSPACE = ROOT / "agent"
+AGENT_HOME = (
+    ROOT / "data" / "agent-home"
+)  # the agent's own $HOME (and ~/.claude or ~/.opencode)
+WORKSPACE = ROOT / "agent"  # where the agent works
+SESSION_FILE = ROOT / "data" / "session.json"  # which conversation to continue
 
 # Support both claude-code and opencode
 AGENT = os.environ.get("AGENT", "claude").lower()  # "claude" or "opencode"
 
+# Only the built-in tools the agent needs. Leaving out Claude Code's own
+# scheduling/notification tools (CronCreate, ScheduleWakeup, PushNotification...)
+# matters: they only live inside one session, so they'd silently never fire.
 if AGENT == "claude":
     AGENT_HOME = ROOT / "data" / "agent-home"
     TOKEN_ENV = "CLAUDE_CODE_OAUTH_TOKEN"
@@ -48,7 +54,10 @@ token = os.environ.get(TOKEN_ENV) or read_env_file(".env", "envrc").get(TOKEN_EN
 if not token:
     sys.exit(f"No {TOKEN_ENV}. {TOKEN_HELP}")
 
-prompt = " ".join(sys.argv[1:]) or input("Enter your prompt> ")
+args = sys.argv[1:]
+new_session = "--new" in args
+args = [a for a in args if a != "--new"]
+prompt = " ".join(args) or input("Enter your prompt> ")
 
 AGENT_HOME.mkdir(parents=True, exist_ok=True)
 WORKSPACE.mkdir(exist_ok=True)
@@ -59,21 +68,31 @@ env = {
     "LANG": os.environ.get("LANG", "en_US.UTF-8"),
     "TERM": os.environ.get("TERM", "xterm-256color"),
     "TMPDIR": os.environ.get("TMPDIR", "/tmp"),
-    TOKEN_ENV: token,
-    "DISABLE_AUTOUPDATER": "1",
+    TOKEN_ENV: token,  # subscription login (claude setup-token / opencode api key)
+    "DISABLE_AUTOUPDATER": "1",  # don't install updates into the agent's home
+    "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",  # memory is ours to build, not Claude code's
 }
 
+command = [
+    CMD,
+    "-p",
+    prompt,
+    "--output-format",
+    "json",
+    *MODEL_FLAG,
+    "--tools",
+    TOOLS,
+]
+
+# Continue the previous conversation unless --new was passed.
+session_id = None
+if not new_session and SESSION_FILE.exists():
+    session_id = json.loads(SESSION_FILE.read_text())["session_id"]
+    command += ["--resume", session_id]
+print("resuming session", session_id if session_id else "(new session)")
+
 result = subprocess.run(
-    [
-        CMD,
-        "-p",
-        prompt,
-        "--output-format",
-        "json",
-        *MODEL_FLAG,
-        "--tools",
-        TOOLS,
-    ],
+    command,
     cwd=WORKSPACE,
     capture_output=True,
     text=True,
@@ -87,6 +106,9 @@ if result.returncode != 0:
 
 data = json.loads(result.stdout)
 usage = data["usage"]
+
+# Remember this conversation for the next run.
+SESSION_FILE.write_text(json.dumps({"session_id": data["session_id"]}))
 
 print("\nAgent: ", data["result"], "\n")
 print(
