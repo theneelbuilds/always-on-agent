@@ -1,16 +1,31 @@
-"""The only engine-specific code. To use Codex (or anything else), rewrite run_agent(): run a prompt, optionally resume a session, return text + session id."""
+"""The only engine-specific code. To use Codex (or anything else), rewrite
+run_agent(): run a prompt, optionally resume a session, return text + session id.
+(Steering is optional: an engine that can't do it just never calls more_messages.)
+"""
 
 import json
 import os
+import queue
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).parent
-WORKSPACE = ROOT / "agent"  # where the agent works
+WORKSPACE = ROOT / "agent"
 
-# Support both claude-code and opencode
-AGENT = os.environ.get("AGENT", "claude").lower()  # "claude" or "opencode"
+AGENT = os.environ.get("AGENT", "claude").lower()
+
+APPEND_SYSTEM_PROMPT = """
+You are a personal assistant that the person can reach at any time. You are not \
+running all the time: a harness wakes you up for each incoming message or event, \
+you handle it in one turn, and then you stop until the next one. The person talks \
+to you through a chat app, and they only see the final message of each turn. \
+Anything you write before or between tool calls is never shown to them. So make \
+your final message a complete answer on its own: what you did, what you found, \
+or what you need from them. Write it like a chat message, not a report.
+"""
 
 if AGENT == "claude":
     AGENT_HOME = ROOT / "data" / "agent-home"
@@ -30,7 +45,6 @@ else:
 
 
 def read_env_file(*names):
-    """Read KEY=value (or export Key=value) lines from .env / .envrc."""
     values = {}
     for name in names:
         path = ROOT / name
@@ -45,8 +59,6 @@ def read_env_file(*names):
 
 
 def agent_env():
-    """A clean environment: nothing from your shell leaks in, and HOME points at the agent's own home."""
-
     token = os.environ.get(TOKEN_ENV) or read_env_file(".env", "envrc").get(TOKEN_ENV)
     if not token:
         sys.exit(f"No {TOKEN_ENV}. {TOKEN_HELP}")
@@ -66,7 +78,6 @@ def agent_env():
 
 
 def parse_usage(data):
-    """Parse usage from agent response, handling different formats."""
     if AGENT == "claude":
         usage = data.get("usage", {})
         return {
@@ -76,8 +87,7 @@ def parse_usage(data):
             "output_tokens": usage.get("output_tokens", 0),
             "cost_usd": data.get("total_cost_usd"),
         }
-    else:  # opencode
-        # opencode returns tokens in the last streaming event: tokens.input, tokens.output, tokens.reasoning, tokens.cache.read/write
+    else:
         tokens = data.get("tokens", {})
         cache = tokens.get("cache", {})
         return {
@@ -87,9 +97,7 @@ def parse_usage(data):
         }
 
 
-def run_agent(prompt, session_id=None):
-    """Run one turn. session_id=None starts a new session, otherwise resumes it."""
-
+def run_agent(prompt, session_id=None, more_messages=None):
     AGENT_HOME.mkdir(parents=True, exist_ok=True)
     WORKSPACE.mkdir(exist_ok=True)
 
@@ -99,36 +107,118 @@ def run_agent(prompt, session_id=None):
             "-p",
             prompt,
             "--output-format",
-            "json",
+            "stream-json",
             *MODEL_FLAG,
             "--tools",
             TOOLS,
+            "--append-system-prompt",
+            APPEND_SYSTEM_PROMPT,
         ]
         if session_id:
             command += ["--resume", session_id]
 
-        result = subprocess.run(
+        proc = subprocess.Popen(
             command,
             cwd=WORKSPACE,
-            capture_output=True,
-            text=True,
             env=agent_env(),
-            timeout=600,
+            text=True,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
         )
 
-        if result.returncode != 0:
-            raise RuntimeError(result.stderr or result.stdout)
+        stdin = proc.stdin
+        stdout = proc.stdout
+        stderr = proc.stderr
+        assert stdin is not None
+        assert stdout is not None
+        assert stderr is not None
 
-        data = json.loads(result.stdout)
-        usage_data = parse_usage(data)
+        def send(text):
+            if not stdin.closed:
+                stdin.write(
+                    json.dumps(
+                        {"type": "user", "message": {"role": "user", "content": text}}
+                    )
+                    + "\n"
+                )
+                stdin.flush()
+
+        lines = queue.Queue()
+        stderr_lines = []
+
+        def read_stdout():
+            for line in iter(stdout.readline, ""):
+                lines.put(line)
+            lines.put(None)
+
+        def read_stderr():
+            for line in iter(stderr.readline, ""):
+                stderr_lines.append(line)
+
+        threading.Thread(target=read_stdout, daemon=True).start()
+        threading.Thread(target=read_stderr, daemon=True).start()
+
+        send(prompt)
+        results, last_check, deadline = [], 0, time.time() + 600
+
+        while True:
+            if more_messages and not stdin.closed and time.time() - last_check >= 1:
+                for text in more_messages():
+                    send(text)
+                last_check = time.time()
+
+            if time.time() > deadline:
+                proc.kill()
+                raise RuntimeError("agent timed out")
+
+            try:
+                line = lines.get(timeout=0.2)
+            except queue.Empty:
+                if proc.poll() is not None:
+                    break
+                continue
+
+            if line is None:
+                break
+
+            try:
+                event = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+
+            if event.get("type") == "result":
+                results.append(event)
+                if not stdin.closed:
+                    stdin.close()
+
+        proc.wait(timeout=5)
+
+        if proc.returncode != 0:
+            raise RuntimeError("".join(stderr_lines) or "agent exited with error")
+
+        if not results:
+            raise RuntimeError("agent exited without a result")
+
+        if results[-1].get("is_error"):
+            raise RuntimeError(results[-1].get("result", "agent error"))
+
+        usage = [r["usage"] for r in results if "usage" in r]
 
         return {
-            "text": data["result"],
-            "session_id": data["session_id"],
-            **usage_data,
+            "text": "\n\n".join(r.get("result", "") for r in results),
+            "session_id": results[-1]["session_id"],
+            "cost_usd": sum(r.get("total_cost_usd") or 0 for r in results),
+            "input_tokens": sum(
+                u.get("input_tokens", 0)
+                + u.get("cache_creation_input_tokens", 0)
+                + u.get("cache_read_input_tokens", 0)
+                for u in usage
+            ),
+            "output_tokens": sum(u.get("output_tokens", 0) for u in usage),
         }
 
-    else:  # opencode
+    else:
         command = [
             CMD,
             "run",
@@ -154,42 +244,34 @@ def run_agent(prompt, session_id=None):
         if result.returncode != 0:
             raise RuntimeError(result.stderr or result.stdout)
 
-        # opencode outputs streaming JSON lines; parse the last valid one with sessionID/cost/tokens
-        last_data = None
-        for line in result.stdout.strip().split("\n"):
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                parsed = json.loads(line)
-                if "sessionID" in parsed:
-                    last_data = parsed
-            except json.JSONDecodeError:
-                continue
-
-        if not last_data:
-            raise RuntimeError("No valid JSON output from opencode")
-
-        # Extract text from the text event
+        # Parse streaming JSON: step_finish has the tokens/cost/sessionID
+        last_finish = None
         text = ""
+
         for line in result.stdout.strip().split("\n"):
             line = line.strip()
             if not line:
                 continue
             try:
                 parsed = json.loads(line)
-                if parsed.get("type") == "text" and parsed.get("part", {}).get("text"):
-                    text = parsed["part"]["text"]
             except json.JSONDecodeError:
                 continue
 
-        # For opencode, cost and tokens are in the 'part' of the step_finish event
-        part = last_data.get("part", {})
+            if parsed.get("type") == "text" and parsed.get("part", {}).get("text"):
+                text = parsed["part"]["text"]
+
+            if parsed.get("type") == "step_finish":
+                last_finish = parsed
+
+        if not last_finish:
+            raise RuntimeError("No step_finish event from opencode")
+
+        part = last_finish.get("part", {})
         usage_data = parse_usage(part)
 
         return {
             "text": text,
-            "session_id": last_data["sessionID"],
+            "session_id": last_finish["sessionID"],
             **usage_data,
         }
 
