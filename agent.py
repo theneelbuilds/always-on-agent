@@ -26,6 +26,12 @@ to you through a chat app, and they only see the final message of each turn. \
 Anything you write before or between tool calls is never shown to them. So make \
 your final message a complete answer on its own: what you did, what you found, \
 or what you need from them. Write it like a chat message, not a report.
+You also have a send_message tool that messages the person immediately, while \
+you're still working. Use it for one short heads-up before work that will take \
+more than a minute, like web research, building a site or a multi-step task \
+("On it, this will take a few minutes."). Skip it for quick answers. Don't \
+narrate your steps with it, and don't repeat your final message, which they get \
+anyway.
 """
 
 if AGENT == "claude":
@@ -57,6 +63,20 @@ def read_env_file(*names):
                 key, value = line.split("=", 1)
                 values[key.strip()] = value.strip().strip("'\"")
     return values
+
+
+def mcp_config(channel):
+    """Our MCP server (harness_mcp.py), started by Claude Code for this run.
+    Its tools show up to the agent as mcp__harness__<tool>."""
+    return {
+        "mcpServers": {
+            "harness": {
+                "command": sys.executable,  # this project's Python, which has the mcp package
+                "args": [str(ROOT / "harness_mcp.py")],
+                "env": {"HARNESS_CHANNEL": channel},
+            }
+        }
+    }
 
 
 def agent_env():
@@ -114,8 +134,9 @@ def trust_workspace():
         path.write_text(json.dumps(data, indent=2))
 
 
-def run_agent(prompt, session_id=None, more_messages=None):
+def run_agent(prompt, session_id=None, more_messages=lambda: [], channel="cli"):
     """Run one turn. session_id=None starts a new session, otherwise resumes it.
+    channel is where the agent's send_message tool delivers ('cli', 'telegram').
 
     Steering: while the turn runs we call more_messages() about once a second.
     Any texts it returns are written to the running process, and Claude reads
@@ -147,6 +168,8 @@ def run_agent(prompt, session_id=None, more_messages=None):
             TOOLS,
             "--append-system-prompt",
             APPEND_SYSTEM_PROMPT,
+            "--mcp-config",
+            json.dumps(mcp_config(channel)),
         ]
         # What the agent may do without asking lives in agent/.claude/settings.json.
         if session_id:
@@ -270,6 +293,8 @@ def run_agent(prompt, session_id=None, more_messages=None):
             "--format",
             "json",
             *MODEL_FLAG,
+            "--mcp-config",
+            json.dumps(mcp_config(channel)),
         ]
         if session_id:
             command += ["--session", session_id]
