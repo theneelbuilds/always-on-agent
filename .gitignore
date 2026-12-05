@@ -16,7 +16,7 @@ wheels/
 
 # Agent data directories
 data/
-agent/
+# agent/
 
 # IDE/Editor
 .vscode/
