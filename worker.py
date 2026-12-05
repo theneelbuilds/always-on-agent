@@ -142,5 +142,5 @@ while True:
     cost = result["cost_usd"] if result["cost_usd"] is not None else 0
     print(
         f"        tokens in={result['input_tokens']} out={result['output_tokens']} "
-        f"context=${result['context_tokens']} cost=${result['context_tokens']}"
+        f"context={result.get('context_tokens', 0)} cost=${result['cost_usd']}"
     )
