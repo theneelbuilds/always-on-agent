@@ -6,6 +6,7 @@ run_agent(): run a prompt, optionally resume a session, return text + session id
 import json
 import os
 import queue
+import socket
 import subprocess
 import sys
 import threading
@@ -15,6 +16,11 @@ from pathlib import Path
 ROOT = Path(__file__).parent
 WORKSPACE = ROOT / "agent"  # where the agent works
 MEMORY = WORKSPACE / "memory"  # its memory across sessions (see agent/CLAUDE.md)
+
+# The agent runs in its own container (runner.py); the harness reaches it over
+# a socket. Our MCP server is a separate service the agent calls over HTTP.
+RUNNER = os.environ.get("RUNNER", "127.0.0.1:9000")
+MCP_URL = os.environ.get("MCP_URL", "http://127.0.0.1:8001/mcp")
 
 AGENT = os.environ.get("AGENT", "claude").lower()
 
@@ -73,18 +79,10 @@ def read_env_file(*names):
     return values
 
 
-def mcp_config(channel):
+def mcp_config():
     """Our MCP server (harness_mcp.py), started by Claude Code for this run.
     Its tools show up to the agent as mcp__harness__<tool>."""
-    return {
-        "mcpServers": {
-            "harness": {
-                "command": sys.executable,  # this project's Python, which has the mcp package
-                "args": [str(ROOT / "harness_mcp.py")],
-                "env": {"HARNESS_CHANNEL": channel},
-            }
-        }
-    }
+    return {"mcpServers": {"harness": {"type": "http", "url": MCP_URL}}}
 
 
 def agent_env():
@@ -102,6 +100,7 @@ def agent_env():
         "LANG": os.environ.get("LANG", "en_US.UTF-8"),
         "TERM": os.environ.get("TERM", "xterm-256color"),
         "TMPDIR": os.environ.get("TMPDIR", "/tmp"),
+        "TZ": os.environ.get("TZ", "UTC"),  # the person's timezone, for "at 6pm"
         TOKEN_ENV: token,
         "DISABLE_AUTOUPDATER": "1",  # don't install updates into the agent's home
         # Where the agent's sites are reachable (the sites skill prints links with it).
@@ -136,19 +135,14 @@ def trust_workspace():
     """Claude Code ignores a project's .claude/settings.json until you accept a one-time "trust this folder" dialog. This is the agnet's own home, so we record that answer for it directly."""
     path = AGENT_HOME / ".claude.json"
     data = json.loads(path.read_text()) if path.exists() else {}
-    project = data.setdefault("projects", {}).setdefault(str(ROOT), {})
+    project = data.setdefault("projects", {}).setdefault(str(WORKSPACE), {})
     if not project.get("hasTrustDialogAccepted"):
         project["hasTrustDialogAccepted"] = True
         path.write_text(json.dumps(data, indent=2))
 
 
-def run_agent(prompt, session_id=None, more_messages=lambda: [], channel="cli"):
-    """Run one turn. session_id=None starts a new session, otherwise resumes it.
-    channel is where the agent's send_message tool delivers ('cli', 'telegram').
-
-    Steering: while the turn runs we call more_messages() about once a second.
-    Any texts it returns are written to the running process, and Claude reads
-    them at its next step, so the user can redirect a turn that's in progress."""
+def perpare_home():
+    """Runs in the runner before each turn: the agent's home and memory files."""
     AGENT_HOME.mkdir(parents=True, exist_ok=True)
     WORKSPACE.mkdir(exist_ok=True)
     trust_workspace()
@@ -161,6 +155,13 @@ def run_agent(prompt, session_id=None, more_messages=lambda: [], channel="cli"):
         if not (MEMORY / name).exists():
             (MEMORY / name).write_text(heading + "\n")
 
+
+def run_agent(prompt, session_id=None, more_messages=lambda: []):
+    """Run one turn. session_id=None starts a new session, otherwise resumes it.
+
+    Steering: while the turn runs we call more_messages() about once a second.
+    Any texts it returns are written to the running process, and Claude reads
+    them at its next step, so the user can redirect a turn that's in progress."""
     # stream-json in both directions: user messages go in on stdin as JSON
     # lines, and events come out on stdout as JSON lines. The process lives
     # until we close stdin.
@@ -177,28 +178,16 @@ def run_agent(prompt, session_id=None, more_messages=lambda: [], channel="cli"):
             "--append-system-prompt",
             APPEND_SYSTEM_PROMPT,
             "--mcp-config",
-            json.dumps(mcp_config(channel)),
+            json.dumps(mcp_config()),
         ]
         # What the agent may do without asking lives in agent/.claude/settings.json.
         if session_id:
             command += ["--resume", session_id]
-
-        proc = subprocess.Popen(
-            command,
-            cwd=WORKSPACE,
-            env=agent_env(),
-            text=True,
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-        )
-
-        stdin = proc.stdin
-        stdout = proc.stdout
-        stderr = proc.stderr
-        assert stdin is not None
-        assert stdout is not None
-        assert stderr is not None
+        # Claude runs in the runner container. We send it the arguments, and from then on the socket is claude's stdin (to it) and stdout (from it).
+        host, port = RUNNER.split(":")
+        sock = socket.create_connection((host, int(port)))
+        stdin, stdout = sock.makefile("w"), sock.makefile("r")
+        stdin.write(json.dumps(command) + "\n")
 
         def send(text):
             if not stdin.closed:
@@ -218,31 +207,27 @@ def run_agent(prompt, session_id=None, more_messages=lambda: [], channel="cli"):
                 lines.put(line)
             lines.put(None)
 
-        def read_stderr():
-            for line in iter(stderr.readline, ""):
-                stderr_lines.append(line)
-
         threading.Thread(target=read_stdout, daemon=True).start()
-        threading.Thread(target=read_stderr, daemon=True).start()
+        threading.Thread(target=read_stdout, daemon=True).start()
 
         send(prompt)
-        results, last_check, deadline = [], 0, time.time() + 600
+        results, last_check, deadline, stdin_open = [], 0, time.time() + 600, True
         context_tokens = 0  # size of the conversation at the latest model call
 
         while True:
-            if more_messages and not stdin.closed and time.time() - last_check >= 1:
+            if stdin_open and time.time() - last_check >= 1:
                 for text in more_messages():
                     send(text)
                 last_check = time.time()
 
             if time.time() > deadline:
-                proc.kill()
+                sock.close()
                 raise RuntimeError("agent timed out")
 
             try:
                 line = lines.get(timeout=0.2)
             except queue.Empty:
-                if proc.poll() is not None:
+                if False:
                     break
                 continue
 
@@ -263,11 +248,13 @@ def run_agent(prompt, session_id=None, more_messages=lambda: [], channel="cli"):
                     + u["output_tokens"]
                 )
             if event.get("type") == "result":
-                results.append(event)
-                if not stdin.closed:
-                    stdin.close()
-
-        proc.wait()
+                results.append(
+                    event
+                )  # The turn is over: closing stdin tells claude to exit. (A message that slipped in just before this still gets its own result.)
+                if stdin_open:
+                    sock.shutdown(socket.SHUT_WR)  # = closing claude's stdin
+                    stdin_open = False
+        sock.close()
         if not results:
             raise RuntimeError("agent exited without a result")
         error = results[-1].get("result") or ";".join(results[-1].get("errors", []))
@@ -301,8 +288,6 @@ def run_agent(prompt, session_id=None, more_messages=lambda: [], channel="cli"):
             "--format",
             "json",
             *MODEL_FLAG,
-            "--mcp-config",
-            json.dumps(mcp_config(channel)),
         ]
         if session_id:
             command += ["--session", session_id]

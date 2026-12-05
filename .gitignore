@@ -11,8 +11,10 @@ wheels/
 
 # Environment files (secrets)
 .env
+.envrc
 .env.local
 .env.*.local
+secrets/
 
 # Agent data directories
 data/
@@ -32,3 +34,8 @@ Thumbs.db
 agent/sites/
 # the agent's memory is instance data (agent/CLAUDE.md, which explains it, is committed)
 agent/memory/
+
+.git/
+.jj
+planner/
+DESIGN.md
