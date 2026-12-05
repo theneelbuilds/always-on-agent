@@ -59,7 +59,11 @@ def read_env_file(*names):
 
 
 def agent_env():
-    token = os.environ.get(TOKEN_ENV) or read_env_file(".env", "envrc").get(TOKEN_ENV)
+    """A clean environment: nothing from your shell leaks in, and HOME points at
+    the agent's own home, so Claude Code ignores your plugins, skills, MCP, CLAUDE.md."""
+    # token = os.environ.get(TOKEN_ENV) or read_env_file(".env", "envrc").get(TOKEN_ENV)
+    config = {**read_env_file(".env", ".envrc"), **os.environ}
+    token = config.get("TOKEN_ENV")
     if not token:
         sys.exit(f"No {TOKEN_ENV}. {TOKEN_HELP}")
 
@@ -70,7 +74,9 @@ def agent_env():
         "TERM": os.environ.get("TERM", "xterm-256color"),
         "TMPDIR": os.environ.get("TMPDIR", "/tmp"),
         TOKEN_ENV: token,
-        "DISABLE_AUTOUPDATER": "1",
+        "DISABLE_AUTOUPDATER": "1",  # don't install updates into the agent's home
+        # Where the agent's sites are reachable (the sites skill prints links with it).
+        "SITES_URL": config.get("SITES_URL", "http://127.0.0.1:8080"),
     }
     if AGENT == "claude":
         env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1"
@@ -97,10 +103,29 @@ def parse_usage(data):
         }
 
 
+def trust_workspace():
+    """Claude Code ignores a project's .claude/settings.json until you accept a one-time "trust this folder" dialog. This is the agnet's own home, so we record that answer for it directly."""
+    path = AGENT_HOME / ".claude.json"
+    data = json.loads(path.read_text()) if path.exists() else {}
+    project = data.setdefault("projects", {}).setdefault(str(ROOT), {})
+    if not project.get("hasTrustDialogAccepted"):
+        project["hasTrustDialogAccepted"] = True
+        path.write_text(json.dumps(data, indent=2))
+
+
 def run_agent(prompt, session_id=None, more_messages=None):
+    """Run one turn. session_id=None starts a new session, otherwise resumes it.
+
+    Steering: while the turn runs we call more_messages() about once a second.
+    Any texts it returns are written to the running process, and Claude reads
+    them at its next step, so the user can redirect a turn that's in progress."""
     AGENT_HOME.mkdir(parents=True, exist_ok=True)
     WORKSPACE.mkdir(exist_ok=True)
+    trust_workspace()
 
+    # stream-json in both directions: user messages go in on stdin as JSON
+    # lines, and events come out on stdout as JSON lines. The process lives
+    # until we close stdin.
     if AGENT == "claude":
         command = [
             CMD,
@@ -114,6 +139,7 @@ def run_agent(prompt, session_id=None, more_messages=None):
             "--append-system-prompt",
             APPEND_SYSTEM_PROMPT,
         ]
+        # What the agent may do without asking lives in agent/.claude/settings.json.
         if session_id:
             command += ["--resume", session_id]
 
