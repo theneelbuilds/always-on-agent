@@ -24,14 +24,14 @@ elif command == "inbox":
 elif command == "timers":
     for t in db.execute("SELECT * FROM timers ORDER BY id DESC LIMIT 10"):
         print(
-            f"#{t['id']:<3} {t['status']:<10} due {t['due_at']} UTC  {t['prompt'][:50]!r}"
+            f"#{t['id']:<3} {t['status']:<10} due {t['due_at']} UTC  {t['cron'] or '':<12} {t['prompt'][:50]!r}"
         )
 elif command == "watch":
     # The whole pipeline on one screen, refreshed twice a second.
     views = {  # name: (query, column widths)
         "timers": (
-            "SELECT id, status, time(due_at, 'localtime'), prompt FROM timers",
-            (4, 10, 9, 50),
+            "SELECT id, status, time(due_at, 'localtime'), cron, prompt FROM timers",
+            (4, 10, 9, 14, 50),
         ),
         "events": ("SELECT id, channel, status, text FROM outbox", (4, 9, 8, 50)),
     }
