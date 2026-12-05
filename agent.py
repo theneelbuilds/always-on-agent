@@ -47,7 +47,7 @@ if AGENT == "claude":
     TOKEN_ENV = "CLAUDE_CODE_OAUTH_TOKEN"
     TOKEN_HELP = "Run `claude setup-token` and put it in .env"
     CMD = "claude"
-    TOOLS = "Bash,Read,Edit,Write,WebSearch,WebFetch,Skill,ToolSearch,Task"
+    TOOLS = "Bash,Read,Edit,Write,Grep,Glob,WebSearch,WebFetch,Skill,ToolSearch,Task"
     MODEL_FLAG = ["--model", "sonnet"]
 elif AGENT == "opencode":
     AGENT_HOME = ROOT / "data" / "opencode-home"
