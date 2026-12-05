@@ -13,7 +13,8 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).parent
-WORKSPACE = ROOT / "agent"
+WORKSPACE = ROOT / "agent"  # where the agent works
+MEMORY = WORKSPACE / "memory"  # its memory across sessions (see agent/CLAUDE.md)
 
 AGENT = os.environ.get("AGENT", "claude").lower()
 
@@ -122,6 +123,14 @@ def run_agent(prompt, session_id=None, more_messages=None):
     AGENT_HOME.mkdir(parents=True, exist_ok=True)
     WORKSPACE.mkdir(exist_ok=True)
     trust_workspace()
+    # Start with empty memory files the first time; the agent fills them in.
+    (MEMORY / "notes").mkdir(parents=True, exist_ok=True)
+    for name, heading in [
+        ("instructions.md", "# Standing orders"),
+        ("index.md", "# Memory index"),
+    ]:
+        if not (MEMORY / name).exists():
+            (MEMORY / name).write_text(heading + "\n")
 
     # stream-json in both directions: user messages go in on stdin as JSON
     # lines, and events come out on stdout as JSON lines. The process lives
