@@ -29,4 +29,4 @@ agent/
 Thumbs.db
 
 # the agent's sites are instance data (the sites skill itself is commited)
-agnet/sites
+agent/sites
