@@ -63,7 +63,7 @@ def agent_env():
     the agent's own home, so Claude Code ignores your plugins, skills, MCP, CLAUDE.md."""
     # token = os.environ.get(TOKEN_ENV) or read_env_file(".env", "envrc").get(TOKEN_ENV)
     config = {**read_env_file(".env", ".envrc"), **os.environ}
-    token = config.get("TOKEN_ENV")
+    token = config.get(TOKEN_ENV)
     if not token:
         sys.exit(f"No {TOKEN_ENV}. {TOKEN_HELP}")
 
@@ -187,6 +187,7 @@ def run_agent(prompt, session_id=None, more_messages=None):
 
         send(prompt)
         results, last_check, deadline = [], 0, time.time() + 600
+        context_tokens = 0  # size of the conversation at the latest model call
 
         while True:
             if more_messages and not stdin.closed and time.time() - last_check >= 1:
@@ -213,21 +214,29 @@ def run_agent(prompt, session_id=None, more_messages=None):
             except json.JSONDecodeError:
                 continue
 
+            if event["type"] == "assistant" and event["message"].get("usage"):
+                u = event["message"]["usage"]
+                context_tokens = (
+                    u["input_tokens"]
+                    + u.get("cache_creation_input_tokens", 0)
+                    + u.get("cache_read_input_tokens", 0)
+                    + u["output_tokens"]
+                )
             if event.get("type") == "result":
                 results.append(event)
                 if not stdin.closed:
                     stdin.close()
 
-        proc.wait(timeout=5)
-
-        if proc.returncode != 0:
-            raise RuntimeError("".join(stderr_lines) or "agent exited with error")
-
+        proc.wait()
         if not results:
             raise RuntimeError("agent exited without a result")
-
-        if results[-1].get("is_error"):
-            raise RuntimeError(results[-1].get("result", "agent error"))
+        error = results[-1].get("result") or ";".join(results[-1].get("errors", []))
+        # The saved session is gone (deleted, or a different machine): start fresh.
+        if session_id and "Non conversation found" in error:
+            print("agent: session not found, starting a new one")
+            return run_agent(prompt, None, more_messages)
+        if not results[-1].get("result"):
+            raise RuntimeError(error)
 
         usage = [r["usage"] for r in results if "usage" in r]
 
@@ -242,6 +251,7 @@ def run_agent(prompt, session_id=None, more_messages=None):
                 for u in usage
             ),
             "output_tokens": sum(u.get("output_tokens", 0) for u in usage),
+            "context_tokens": context_tokens,
         }
 
     else:
