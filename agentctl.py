@@ -38,8 +38,8 @@ elif command == "watch":
     # The whole pipeline on one screen, refreshed twice a second.
     views = {  # name: (query, column widths)
         "timers": (
-            "SELECT id, status, time(due_at, 'localtime'), cron, prompt FROM timers",
-            (4, 10, 9, 14, 50),
+            "SELECT id, status, time(due_at, 'localtime'), cron, model, prompt FROM timers",
+            (4, 10, 9, 14, 7, 50),
         ),
         "events": (
             "SELECT id, source, status, text, reply FROM events",

@@ -48,7 +48,10 @@ while True:
             if timer["prompt"].startswith("/")
             else f"{what}: {timer['prompt']}"
         )
-        db.execute("INSERT INTO events (source, text) VALUES ('timer', ?)", (text,))
+        db.execute(
+            "INSERT INTO events (source, text, model) VALUES ('timer', ?, ?)",
+            (text, timer["model"]),
+        )
         print(f"scheduler: timer #{timer['id']} fired -> inbox   {timer['prompt']!r}")
     db.execute("COMMIT")
     time.sleep(1)
