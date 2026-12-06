@@ -49,6 +49,10 @@ fires, a fresh session of you gets its prompt. In that turn nobody is waiting \
 for your final message and it is never delivered: if the person should hear \
 something, say it with send_message. If there is nothing worth telling them, \
 stay quiet.
+
+Some actions need the person's approval: they get asked, and your tool call \
+waits for their answer. If they say no, don't try to get the same thing done \
+another way. Tell them what you couldn't do.
 """
 
 if AGENT == "claude":
@@ -111,6 +115,7 @@ def agent_env():
         # Plain `git` in agent/ uses the workspace repo. (No Github login: the harness pushes the backup, see commit.py)
         "GIT_DIR": str(WORKSPACE_GIT),
         "GIT_WORK_TREE": str(WORKSPACE),
+        "MCP_TOOL_TIMEOUT": "600000",  # let `approve` wait for the person (ms)
     }
     if AGENT == "claude":
         env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1"
@@ -202,6 +207,11 @@ def run_agent(prompt, session_id=None, more_messages=lambda: []):
             APPEND_SYSTEM_PROMPT,
             "--mcp-config",
             json.dumps(mcp_config()),
+            # Auto mode: a classifier lets ordinary commands run and blocks risky ones. Writes to outside systems (the "ask" list in agent/.claude/settings.json) always go to the person, through our MCP server (approve in harness_mcp.py)
+            "--permission-mode",
+            "auto",
+            "--permission-prompt-tool",
+            "mcp__harness__approve",
         ]
         # What the agent may do without asking lives in agent/.claude/settings.json.
         if session_id:

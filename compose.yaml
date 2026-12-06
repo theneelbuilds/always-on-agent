@@ -6,10 +6,11 @@
 
 x-harness: &harness           # settings shared by the harness services
   build: .
-  image: neural-agent
+  image: always-on-agent
   restart: unless-stopped
   environment: &harness-env
     TZ: ${TZ:-UTC}
+    AGENT: ${AGENT:-claude}
   volumes:
     - harness-data:/app/data  # harness.db and friends. The runner never sees it.
 
@@ -17,18 +18,24 @@ services:
   # The agent. It gets the workspace and its own home, the Claude login, and
   # nothing else: no database, no Telegram token.
   runner:
-    image: neural-agent
+    image: always-on-agent
     restart: unless-stopped
     command: python runner.py
     environment:
       RUNNER_HOST: 0.0.0.0
+      AGENT: ${AGENT:-claude}
       CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
+      OPENCODE_API_KEY: ${OPENCODE_API_KEY:-}
       SITES_URL: ${SITES_URL:-http://127.0.0.1:8080}
       TZ: ${TZ:-UTC}
     volumes:
       - ./agent:/app/agent
+      # Read-only: its permissions (settings.json) and skill scripts. Otherwise
+      # the agent could allow itself anything, or rewwrite an allowed script.
+      - ./agent/.claude:/app/agent/.claude:ro
+      - ./agent/.opencode:/app/agent/.opencode:ro
       - agent-home:/app/data/agent-home
-      - workspace-git:/app/data/workspace.git
+      - workspace-git:/app/data/workspace.git # the workspace's git history
 
   worker:
     <<: *harness
@@ -66,7 +73,7 @@ services:
     command: python console.py
 
   sites:
-    image: neural-agent
+    image: always-on-agent
     restart: unless-stopped
     command: python sites.py
     environment:
