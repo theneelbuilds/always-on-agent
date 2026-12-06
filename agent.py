@@ -16,6 +16,9 @@ from pathlib import Path
 ROOT = Path(__file__).parent
 WORKSPACE = ROOT / "agent"  # where the agent works
 MEMORY = WORKSPACE / "memory"  # its memory across sessions (see agent/CLAUDE.md)
+# The workspace is a git repo, but its history lives here, outside agent/
+# (agent/ itself sits inside the tutorial's own repo). GIT_DIR points git at it.
+WORKSPACE_GIT = ROOT / "data" / "workspace.git"
 
 # The agent runs in its own container (runner.py); the harness reaches it over
 # a socket. Our MCP server is a separate service the agent calls over HTTP.
@@ -92,7 +95,7 @@ def agent_env():
     config = {**read_env_file(".env", ".envrc"), **os.environ}
     token = config.get(TOKEN_ENV)
     if not token:
-        sys.exit(f"No {TOKEN_ENV}. {TOKEN_HELP}")
+        raise RuntimeError(f"No {TOKEN_ENV}. {TOKEN_HELP}")
 
     env = {
         "PATH": os.environ["PATH"],
@@ -105,10 +108,29 @@ def agent_env():
         "DISABLE_AUTOUPDATER": "1",  # don't install updates into the agent's home
         # Where the agent's sites are reachable (the sites skill prints links with it).
         "SITES_URL": config.get("SITES_URL", "http://127.0.0.1:8080"),
+        # Plain `git` in agent/ uses the workspace repo. (No Github login: the harness pushes the backup, see commit.py)
+        "GIT_DIR": str(WORKSPACE_GIT),
+        "GIT_WORK_TREE": str(WORKSPACE),
     }
     if AGENT == "claude":
         env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1"
     return env
+
+
+def git(*args):
+    """Run git on the workspace repo (from the harness side, not as the agent)."""
+    env = {**os.environ, "GIT_DIR": str(WORKSPACE_GIT), "GIT_WORK_TREE": str(WORKSPACE)}
+    return subprocess.run(["git", *args], env=env, capture_output=True, text=True)
+
+
+def prepare_repo():
+    """Create the workspace repo the first time."""
+    if not (WORKSPACE_GIT / "HEAD").exists():
+        git("init", "-q", "-b", "main")
+        git("config", "user.name", "agent")
+        git("config", "user.email", "agent@localhost")
+        # Never commit things that look like secrets, whatever the agent writes.
+        (WORKSPACE_GIT / "info" / "exclude").write_text(".env*\n*.key\nsecrets/\n")
 
 
 def parse_usage(data):
@@ -141,11 +163,12 @@ def trust_workspace():
         path.write_text(json.dumps(data, indent=2))
 
 
-def perpare_home():
+def prepare_home():
     """Runs in the runner before each turn: the agent's home and memory files."""
     AGENT_HOME.mkdir(parents=True, exist_ok=True)
     WORKSPACE.mkdir(exist_ok=True)
     trust_workspace()
+    prepare_repo()
     # Start with empty memory files the first time; the agent fills them in.
     (MEMORY / "notes").mkdir(parents=True, exist_ok=True)
     for name, heading in [

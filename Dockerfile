@@ -11,7 +11,7 @@ RUN useradd --create-home --uid 1000 agent
 USER agent
 WORKDIR /app
 # Mount points for the volumes, created as `agent` so the volumes are writable by it.
-RUN mkdir -p data/agent-home agent/sites
+RUN mkdir -p data/agent-home data/workspace.git agent/sites
 
 # Node.js for OpenCode CLI.
 RUN apt-get update && apt-get install -y --no-install-recommends nodejs npm \
