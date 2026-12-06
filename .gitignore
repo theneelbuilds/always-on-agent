@@ -14,7 +14,7 @@ wheels/
 .envrc
 .env.local
 .env.*.local
-secrets/
+/secrets/
 
 # Agent data directories
 data/
