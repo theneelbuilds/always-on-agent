@@ -135,7 +135,13 @@ def agent_env():
 def git(*args):
     """Run git on the workspace repo (from the harness side, not as the agent)."""
     env = {**os.environ, "GIT_DIR": str(WORKSPACE_GIT), "GIT_WORK_TREE": str(WORKSPACE)}
-    return subprocess.run(["git", *args], env=env, capture_output=True, text=True)
+    return subprocess.run(
+        ["git", *args],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
 
 
 def prepare_repo():
@@ -194,8 +200,19 @@ def prepare_home():
             (MEMORY / name).write_text(heading + "\n")
 
 
-def run_agent(prompt, session_id=None, more_messages=lambda: [], model="sonnet"):
+def run_agent(
+    prompt,
+    session_id=None,
+    more_messages=lambda: [],
+    model="sonnet",
+    tools=TOOLS,
+    system=APPEND_SYSTEM_PROMPT,
+    harness=True,
+    extra=(),
+    on_event=None,
+):
     """Run one turn on `model` ('sonnet' or 'opus'). session_id=None starts a new session, otherwise resumes it (keep one model per session).
+    For site chats (sties.py): harness=False leaves out our MCP tools and approvals, extra adds CLI arguments, and on_event sees every line.
 
     Steering: while the turn runs we call more_messages() about once a second.
     Any texts it returns are written to the running process, and Claude reads
@@ -210,19 +227,25 @@ def run_agent(prompt, session_id=None, more_messages=lambda: [], model="sonnet")
             prompt,
             "--output-format",
             "stream-json",
-            *MODEL_FLAG,
+            *(["--model", "opus"] if model == "opus" else ["--model", "sonnet"]),
             "--tools",
-            TOOLS,
+            tools,
             "--append-system-prompt",
-            APPEND_SYSTEM_PROMPT,
-            "--mcp-config",
-            json.dumps(mcp_config()),
+            system,
             # Auto mode: a classifier lets ordinary commands run and blocks risky ones. Writes to outside systems (the "ask" list in agent/.claude/settings.json) always go to the person, through our MCP server (approve in harness_mcp.py)
-            "--permission-mode",
+            # ricky ones.
+            "--permisson-mode",
             "auto",
-            "--permission-prompt-tool",
-            "mcp__harness__approve",
         ]
+        if harness:
+            # Our MCP tools, and approvals: writes to outside systems (the "ask" list in agent/.claude/settings.json) always go to the person, through our MCP server (approve in harness_mcp.py).
+            command += [
+                "--mcp-config",
+                json.dumps(mcp_config()),
+                "--permission-prompt-tool",
+                "mcp__harness__approve",
+            ]
+        command += list(extra)
         # What the agent may do without asking lives in agent/.claude/settings.json.
         if session_id:
             command += ["--resume", session_id]
@@ -243,7 +266,6 @@ def run_agent(prompt, session_id=None, more_messages=lambda: [], model="sonnet")
                 stdin.flush()
 
         lines = queue.Queue()
-        stderr_lines = []
 
         def read_stdout():
             for line in iter(stdout.readline, ""):
@@ -283,6 +305,9 @@ def run_agent(prompt, session_id=None, more_messages=lambda: [], model="sonnet")
             except json.JSONDecodeError:
                 continue
 
+            if on_event:
+                on_event(event)
+
             if event["type"] == "assistant" and event["message"].get("usage"):
                 u = event["message"]["usage"]
                 context_tokens = (
@@ -305,7 +330,17 @@ def run_agent(prompt, session_id=None, more_messages=lambda: [], model="sonnet")
         # The saved session is gone (deleted, or a different machine): start fresh.
         if session_id and "Non conversation found" in error:
             print("agent: session not found, starting a new one")
-            return run_agent(prompt, None, more_messages, model)
+            return run_agent(
+                prompt,
+                None,
+                more_messages,
+                model,
+                tools,
+                system,
+                harness,
+                extra,
+                on_event,
+            )
         if not results[-1].get("result"):
             raise RuntimeError(error)
 
@@ -346,6 +381,7 @@ def run_agent(prompt, session_id=None, more_messages=lambda: [], model="sonnet")
             text=True,
             env=agent_env(),
             timeout=600,
+            check=False,
         )
 
         if result.returncode != 0:
