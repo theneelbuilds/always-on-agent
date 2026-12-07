@@ -31,21 +31,19 @@ and open it (wait until it says it's running). On Linux you can install
    Windows: install WSL once (in PowerShell: `wsl --install`, then restart),
    open **Ubuntu** from the Start menu, and in Docker Desktop's settings turn
    on Resources, WSL integration, Ubuntu. Run everything below in Ubuntu.
-3. **Download the agent.** Paste:
+3. **Install it.** Paste:
 
-       git clone https://github.com/theneelbuilds/always-on-agent.git
-       cd always-on-agent
+       curl -fsSL https://raw.githubusercontent.com/theneelbuilds/always-on-agent/main/install.sh | bash
 
-  (If it says `git` isn't installed: on macOS, click Install when asked and
-   paste the lines again; on Linux or WSL, run `sudo apt install -y git` first.)
-4. **Run setup:**
+   This downloads it to `~/always-on-agent` and runs setup, which asks a few
+   questions. (If it says `git` isn't installed: on macOS, run
+   `xcode-select --install`; on Linux or WSL, run `sudo apt install -y git`.)
+   Prefer clicking to typing? Afterwards run `cd ~/always-on-agent && ./setup --web`
+   and open http://localhost:8090. Same steps.
+4. **To update later,** run the same command again. It gets the latest code
+   and restarts the agent; your settings and its memory stay as they are.
 
-       ./setup
-
-   Prefer clicking to typing? Run `./setup --web` and open
-   http://localhost:8090 instead. Same steps.
-
-The agent runs while your computer is awake and Docker  is running.
+The agent runs while your computer is awake and Docker is running.
 
 ## Option B: run it on a server (always on)
 
@@ -58,15 +56,14 @@ The agent runs while your computer is awake and Docker  is running.
 
        ssh -L 8090:localhost:8090 root@<SERVER-IP>
 
-3. **Install Docker and download the agent:**
+3. **Install Docker and the agent:**
 
        curl -fsSL https://get.docker.com | sh
-       git clone https://github.com/avbiswas/neural-agent.git
-       cd neural-agent
+       curl -fsSL https://raw.githubusercontent.com/theneelbuilds/always-on-agent/main/install.sh | bash
 
-4. **Run setup:**
+4. **Run setup** (if the install didn't start it):
 
-       ./setup
+       cd ~/always-on-agent && ./setup
 
    (or `./setup --web` and open http://localhost:8090 on your laptop).
 
@@ -123,7 +120,7 @@ When setup finishes, it prints your agent's private links:
 - **Change anything:** run `./setup` again. It keeps what's set unless you
   replace it.
 - **Stop / start:** `docker compose down` / `docker compose up -d` (in the
-  `neural-agent` folder).
+  `always-on-agent` folder).
 - **Something's off:** `docker compose logs -f worker` shows what the agent is
   doing; `docker compose logs telegram` shows the chat side.
 - **Give it an API key** (say, to read your Fly logs): it asks you, with a link
