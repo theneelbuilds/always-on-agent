@@ -68,7 +68,6 @@ if AGENT == "claude":
     TOKEN_ENV = "CLAUDE_CODE_OAUTH_TOKEN"
     TOKEN_HELP = "Run `claude setup-token` and put it in .env"
     CMD = "claude"
-    TOOLS = "Bash,Read,Edit,Write,Grep,Glob,WebSearch,WebFetch,Skill,ToolSearch,Task"
     MODEL_FLAG = ["--model", "sonnet"]
 elif AGENT == "opencode":
     AGENT_HOME = ROOT / "data" / "opencode-home"
@@ -78,6 +77,9 @@ elif AGENT == "opencode":
     MODEL_FLAG = ["--model", "opencode/deepseek-v4.1-flash-free"]
 else:
     sys.exit(f"Unknown AGENT: {AGENT}. Use 'claude' or 'opencode'.")
+
+
+TOOLS = "Bash,Read,Edit,Write,Grep,Glob,WebSearch,WebFetch,Skill,ToolSearch,Task"
 
 
 def read_env_file(*names):
@@ -150,8 +152,11 @@ def prepare_repo():
         git("init", "-q", "-b", "main")
         git("config", "user.name", "agent")
         git("config", "user.email", "agent@localhost")
-        # Never commit things that look like secrets, whatever the agent writes.
-        (WORKSPACE_GIT / "info" / "exclude").write_text(".env*\n*.key\nsecrets/\n")
+        # Never commit things that look like secrets, whatever the agent writes; and
+        # history/ is the conversation log, whhc has its own repo (history.py).
+        (WORKSPACE_GIT / "info" / "exclude").write_text(
+            ".env*\n*.key\nsecrets/\nhistory/\n"
+        )
 
 
 def parse_usage(data):
@@ -232,9 +237,8 @@ def run_agent(
             tools,
             "--append-system-prompt",
             system,
-            # Auto mode: a classifier lets ordinary commands run and blocks risky ones. Writes to outside systems (the "ask" list in agent/.claude/settings.json) always go to the person, through our MCP server (approve in harness_mcp.py)
-            # ricky ones.
-            "--permisson-mode",
+            # Auto mode: a classifier lets ordinary commands run and blocks risky ones. Writes to outside systems (the "ask" list in agent/.claude/settings.json) always go to the person, through our MCP server (approve in harness_mcp.py).
+            "--permission-mode",
             "auto",
         ]
         if harness:
@@ -273,7 +277,6 @@ def run_agent(
             lines.put(None)
 
         threading.Thread(target=read_stdout, daemon=True).start()
-        threading.Thread(target=read_stdout, daemon=True).start()
 
         send(prompt)
         # 30 minutes: enough for a long task handed to Opus (see agent/.claude/agents).
@@ -293,8 +296,6 @@ def run_agent(
             try:
                 line = lines.get(timeout=0.2)
             except queue.Empty:
-                if False:
-                    break
                 continue
 
             if line is None:

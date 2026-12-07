@@ -1,9 +1,9 @@
-"""The runner: the only place the agent (claude) runs. In Docker it has its
+"""The runner: the only place the agent runs. In Docker it has its
 own container, with the workspace and the agent's home, and nothing else: no
 database, no Telegram token, no keys of yours.
 
-The worker connects, sends claude's arguments as one JSON line, and from then
-on the connection is claude's stdin and stdout.
+The worker connects, sends the agent's arguments as one JSON line, and from then
+on the connection is the agent process's stdin and stdout.
 
     uv run runner.py
 """
@@ -14,7 +14,7 @@ import socketserver
 import subprocess
 import threading
 
-from agent import AGENT, CMD, WORKSPACE, agent_env, trust_workspace
+from agent import AGENT, CMD, WORKSPACE, agent_env, prepare_home, trust_workspace
 
 HOST = os.environ.get(
     "RUNNER_HOST", "127.0.0.1"
@@ -25,29 +25,58 @@ class Run(socketserver.StreamRequestHandler):
     def handle(self):
         args = json.loads(self.rfile.readline())
         trust_workspace()
+        prepare_home()
         proc = subprocess.Popen(
             [CMD, *args],
             cwd=WORKSPACE,
             env=agent_env(),
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
         )
         print(f"runner: {AGENT} started (pid {proc.pid})")
+        stdin = proc.stdin
+        stdout = proc.stdout
+        stderr = proc.stderr
+        assert stdin is not None
+        assert stdout is not None
+        assert stderr is not None
 
         def to_proc():
-            for line in self.rfile:
-                proc.stdin.write(line)
-                proc.stdin.flush()
-            proc.stdin.close()
+            try:
+                for line in self.rfile:
+                    stdin.write(line)
+                    stdin.flush()
+            except (BrokenPipeError, OSError):
+                pass
+            finally:
+                try:
+                    stdin.close()
+                except (BrokenPipeError, OSError):
+                    pass
+
+        def forward_stderr():
+            try:
+                for line in stderr:
+                    self.wfile.write(line)
+                    self.wfile.flush()
+            except (BrokenPipeError, OSError):
+                pass
 
         threading.Thread(target=to_proc, daemon=True).start()
+        threading.Thread(target=forward_stderr, daemon=True).start()
 
         try:
-            for line in proc.stdout:
+            for line in stdout:
                 self.wfile.write(line)
         finally:
             proc.kill()
-            print(f"runner: {AGENT} finished (exit {proc.wait()})")
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+            print(f"runner: {AGENT} finished (exit {proc.returncode})")
 
 
 socketserver.ThreadingTCPServer.allow_reuse_address = True
