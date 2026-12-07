@@ -14,10 +14,10 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.request
 from pathlib import Path
-from typing import cast
 
 from harness import github
 
@@ -322,7 +322,6 @@ class Wizard(
             write_env(self.pending)
             prepare_folders()
             answer = {"ok": True}
-            cast(_WizardServer, self.server).done = True
         else:
             return self.send_error(404)
         data = json.dumps(answer).encode()
@@ -330,6 +329,8 @@ class Wizard(
         self.send_header("Content-Type", "application/json")
         self.end_headers()
         self.wfile.write(data)
+        if self.path == "/finish":  # saved: stop the page so ./setup can start the agent
+            threading.Thread(target=self.server.shutdown).start()
 
     pending = {}  # checked values, written to .env on Finish
 
@@ -337,23 +338,13 @@ class Wizard(
         pass
 
 
-class _WizardServer(http.server.ThreadingHTTPServer):
-    wizard: bool
-    done: bool
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.wizard = True
-        self.done = False
-
-
 def web():
-    server = _WizardServer(
+    server = http.server.ThreadingHTTPServer(
         (os.environ.get("SETUP_HOST", "127.0.0.1"), github.PORT), Wizard
     )
+    server.wizard = True
     print(f"Open {github.SETUP_URL} in your browser.\n" + TUNNEL_HINT)
-    while not server.done:
-        server.handle_request()
+    server.serve_forever()  # until Finish
     print("✓ Saved. Starting your agent...")
     return True
 
