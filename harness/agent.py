@@ -66,7 +66,7 @@ model="opus" on set_followup or create_schedule when the job needs it.
 if AGENT == "claude":
     AGENT_HOME = ROOT / "data" / "agent-home"
     TOKEN_ENV = "CLAUDE_CODE_OAUTH_TOKEN"
-    TOKEN_HELP = "Run `claude setup-token` and put it in .env"
+    TOKEN_HELP = "Run ./setup to add your Claude login"
     CMD = "claude"
     MODEL_FLAG = ["--model", "sonnet"]
 elif AGENT == "opencode":
