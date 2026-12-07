@@ -15,6 +15,7 @@ wheels/
 .env.local
 .env.*.local
 /secrets/
+/updates/
 
 # Agent data directories
 data/
