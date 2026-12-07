@@ -1,7 +1,7 @@
 """Set up your agent: a few questions, checked as you go, then .env is written.
 
     ./setup            the questions, here in the terminal
-    ./setup --web      the same, as a page: http://localhost:8090
+    ./setup --web      the same, as a page (./setup prints the link)
 
 `./setup` runs this inside Docker (so you need nothing else installed), then
 starts everything. Run it again any time to change something: what's already
@@ -26,6 +26,8 @@ ENV = PROJECT / ".env"
 AGENT = os.environ.get("AGENT", "claude").lower()
 TAILSCALE_DNS = "https://login.tailscale.com/admin/dns"
 TAILSCALE_KEYS = "https://login.tailscale.com/admin/settings/keys"
+BROWSER_PORT = os.environ.get("SETUP_PORT", "8090")  # ./setup picks a free one
+TUNNEL_HINT = f"(On a server: log in with  ssh -L {BROWSER_PORT}:localhost:{BROWSER_PORT} ...  so that link works.)"
 
 
 # --- .env --------------------------------------------------------------------
@@ -250,7 +252,7 @@ def cli():
     ):
         print(
             f"Open {github.SETUP_URL}/github in your browser and follow the page.\n"
-            "(On a server: log in with  ssh -L 8090:localhost:8090 ...  so that link works.)"
+            + TUNNEL_HINT
         )
         github.serve()  # returns once the app is installed
         print("✓ GitHub connected.")
@@ -345,10 +347,7 @@ def web():
     server = _WizardServer(
         (os.environ.get("SETUP_HOST", "127.0.0.1"), github.PORT), Wizard
     )
-    print(
-        f"Open {github.SETUP_URL} in your browser.\n"
-        "(On a server: log in with  ssh -L 8090:localhost:8090 ...  so that link works.)"
-    )
+    print(f"Open {github.SETUP_URL} in your browser.\n" + TUNNEL_HINT)
     while not server.done:
         server.handle_request()
     print("✓ Saved. Starting your agent...")
