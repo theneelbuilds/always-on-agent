@@ -1,11 +1,11 @@
 import time
 
-from agent import run_agent
-from commit import commit
-from db import connect
-from dream import dream
-from history import backup as backup_history
-from history import log
+from harness.agent import run_agent
+from harness.commit import commit
+from harness.db import connect
+from harness.dream import dream
+from harness.history import backup as backup_history
+from harness.history import log
 
 db = connect()
 
@@ -64,7 +64,7 @@ def recent_chat(before_id, pairs=3):
 
 def reply_to(events, text):
     """Mark events done and put the reply in the outbox, addressed to the channel
-    the message came from. Channel processes (console.py, telegram.py) deliver it."""
+    the message came from. Channel processes (channels/) deliver it."""
     db.executemany(
         "UPDATE events SET status = 'done', reply = ? WHERE id = ?",
         [(text, e["id"]) for e in events],
@@ -220,7 +220,7 @@ while True:
         """,
             (result["session_id"],),
         )
-    # -> outbox, delivered by console.py / telegram.py. A timer run's final
+    # -> outbox, delivered by channels/console.py / telegram.py. A timer run's final
     # text stays here: it only reaches the person through send_message.
     reply_to(events, reply)
     if event["source"] in USER_SOURCES:  # the conversation log (history.py)

@@ -5,7 +5,7 @@ database, no Telegram token, no keys of yours.
 The worker connects, sends the agent's arguments as one JSON line, and from then
 on the connection is the agent process's stdin and stdout.
 
-    uv run runner.py
+    uv run python -m harness.runner
 """
 
 import json
@@ -14,7 +14,14 @@ import socketserver
 import subprocess
 import threading
 
-from agent import AGENT, CMD, WORKSPACE, agent_env, prepare_home, trust_workspace
+from harness.agent import (
+    AGENT,
+    CMD,
+    WORKSPACE,
+    agent_env,
+    prepare_home,
+    trust_workspace,
+)
 
 HOST = os.environ.get(
     "RUNNER_HOST", "127.0.0.1"

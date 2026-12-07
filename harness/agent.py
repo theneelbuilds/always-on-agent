@@ -13,7 +13,7 @@ import threading
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).parent
+ROOT = Path(__file__).parents[1]  # the repo
 WORKSPACE = ROOT / "agent"  # where the agent works
 MEMORY = WORKSPACE / "memory"  # its memory across sessions (see agent/CLAUDE.md)
 # The workspace is a git repo, but its history lives here, outside agent/
@@ -97,7 +97,7 @@ def read_env_file(*names):
 
 
 def mcp_config():
-    """Our MCP server (harness_mcp.py), started by Claude Code for this run.
+    """Our MCP server (mcp_server.py), started by Claude Code for this run.
     Its tools show up to the agent as mcp__harness__<tool>."""
     return {"mcpServers": {"harness": {"type": "http", "url": MCP_URL}}}
 
@@ -218,7 +218,7 @@ def run_agent(
     on_event=None,
 ):
     """Run one turn on `model` ('sonnet' or 'opus'). session_id=None starts a new session, otherwise resumes it (keep one model per session).
-    For site chats (sties.py): harness=False leaves out our MCP tools and approvals, extra adds CLI arguments, and on_event sees every line.
+    For site chats (web/sties.py): harness=False leaves out our MCP tools and approvals, extra adds CLI arguments, and on_event sees every line.
 
     Steering: while the turn runs we call more_messages() about once a second.
     Any texts it returns are written to the running process, and Claude reads
@@ -243,7 +243,7 @@ def run_agent(
             "auto",
         ]
         if harness:
-            # Our MCP tools, and approvals: writes to outside systems (the "ask" list in agent/.claude/settings.json) always go to the person, through our MCP server (approve in harness_mcp.py).
+            # Our MCP tools, and approvals: writes to outside systems (the "ask" list in agent/.claude/settings.json) always go to the person, through our MCP server (approve in mcp_server.py).
             command += [
                 "--mcp-config",
                 json.dumps(mcp_config()),

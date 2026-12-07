@@ -19,7 +19,7 @@ import urllib.request
 from pathlib import Path
 from typing import cast
 
-import github
+from harness import github
 
 PROJECT = Path("/project")  # the folder with compose.yaml, mounted in by ./setup
 ENV = PROJECT / ".env"
@@ -191,9 +191,7 @@ def cli():
                 print(f"✓ {AGENT} login works.")
                 new[token_env] = token
                 break
-            print(
-                f"✗ That token doesn't work. Copy it again and try again."
-            )
+            print(f"✗ That token doesn't work. Copy it again and try again.")
 
     step(2, "Telegram")
     if not keep("Your Telegram bot", env.get("TELEGRAM_BOT_TOKEN")):
@@ -268,7 +266,7 @@ def cli():
 # --- the web version ----------------------------------------------------------
 # The same steps as a page. Each check is a small JSON call; "Finish" writes .env.
 
-PAGE = (Path(__file__).parent / "setup.html").read_text()
+PAGE = (Path(__file__).parent / "wizard.html").read_text()
 
 
 class Wizard(
