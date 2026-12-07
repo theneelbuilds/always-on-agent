@@ -37,6 +37,7 @@ services:
       # - ./agent/.claude:/app/agent/.claude:ro
       # - ./agent/.opencode:/app/agent/.opencode:ro
       - agent-home:/app/data/agent-home
+      - opencode-home:/app/data/opencode-home # its home too, so installed tools persist
       - workspace-git:/app/data/workspace.git # the workspace's git history
       - agent-secrets:/run/agent-secrets.ro # your keys, used through with-secrets
       - chat-history:/app/agent/history.ro # the conversation log: it can read, not change
@@ -50,6 +51,7 @@ services:
       MCP_URL: http://mcp:8001/mcp
     volumes:
       - harness-data:/app/data # also holds the Github app's key (data/github-app.json)
+      - opencode-home:/app/data/opencode-home # only used when AGENT=opencode
       - ./agent:/app/agent    # to read memory sizes after a dream
       - chat-history:/app/agent/history # writes and backs up the conversation log
       - agent-secrets:/run/agent-secrets:ro # to mask secrets in the log
@@ -101,6 +103,7 @@ services:
       TZ: ${TZ:-UTC} # local times in the conversation log
     volumes:
       - ./agent:/app/agent # site chats edit pages here (Claude edits in the runner)
+      - opencode-home:/app/data/opencode-home # only used when AGENT=opencode
       - ./agent/sites-data:/app/agent/sites-data  # what pages save; the backends' ports
       - chat-history:/app/agent/history           # site chats go in the conversation log
       - agent-secrets:/run/agent-secrets:ro       # to mask secrets in the log
@@ -152,6 +155,7 @@ services:
 volumes:
   harness-data:
   agent-home:
+  opencode-home:
   workspace-git:
   agent-secrets:
   chat-history:
