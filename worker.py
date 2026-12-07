@@ -4,6 +4,7 @@ from agent import run_agent
 from commit import commit
 from db import connect
 from dream import dream
+from history import log
 
 db = connect()
 
@@ -218,6 +219,8 @@ while True:
     # -> outbox, delivered by console.py / telegram.py. A timer run's final
     # text stays here: it only reaches the person through send_message.
     reply_to(events, reply)
+    if event["source"] in USER_SOURCES:  # the conversation log (history.py)
+        log(event["source"], "\n".join(e["text"] for e in events), reply)
     print(f"worker: {ids} processing -> done      reply={reply!r}")
 
     cost = result["cost_usd"] if result["cost_usd"] is not None else 0
