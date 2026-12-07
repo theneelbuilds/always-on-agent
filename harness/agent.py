@@ -6,6 +6,7 @@ run_agent(): run a prompt, optionally resume a session, return text + session id
 import json
 import os
 import queue
+import signal
 import socket
 import subprocess
 import sys
@@ -304,6 +305,9 @@ def run_agent(
                 last_check = time.time()
 
             if time.time() > deadline:
+                # Hang up, and the runner kills claude. shutdown() first: close()
+                # alone waits for the makefile() streams, so the runner never notices.
+                sock.shutdown(socket.SHUT_RDWR)
                 sock.close()
                 raise RuntimeError("agent timed out")
 
@@ -334,9 +338,12 @@ def run_agent(
             if event.get("type") == "result":
                 results.append(
                     event
-                )  # The turn is over: closing stdin tells claude to exit. (A message that slipped in just before this still gets its own result.)
+                )
+                # The turn is over: closing stdin tells the agent to exit. (A
+                # message that slipped in just before this still gets its own result.)
                 if stdin_open:
-                    sock.shutdown(socket.SHUT_WR)  # = closing claude's stdin
+                    stdin.write(json.dumps({"type": "close_stdin"}) + "\n")
+                    stdin.flush()
                     stdin_open = False
         sock.close()
         if not results:
@@ -389,24 +396,32 @@ def run_agent(
             command += ["--archived"]
         command.append(prompt)
 
-        result = subprocess.run(
+        # Its own process group, so a timeout can kill opencode and its tools
+        # (not just opencode), the same way the runner does for Claude Code.
+        proc = subprocess.Popen(
             command,
             cwd=WORKSPACE,
-            capture_output=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
             env=agent_env(),
-            timeout=600,
-            check=False,
+            start_new_session=True,
         )
+        try:
+            stdout, stderr = proc.communicate(timeout=1800)
+        except subprocess.TimeoutExpired:
+            os.killpg(proc.pid, signal.SIGKILL)
+            proc.communicate()
+            raise RuntimeError("agent timed out")
 
-        if result.returncode != 0:
-            raise RuntimeError(result.stderr or result.stdout)
+        if proc.returncode != 0:
+            raise RuntimeError(stderr or stdout)
 
         # Parse streaming JSON: step_finish has the tokens/cost/sessionID
         last_finish = None
         text = ""
 
-        for line in result.stdout.strip().split("\n"):
+        for line in stdout.strip().split("\n"):
             line = line.strip()
             if not line:
                 continue

@@ -3,13 +3,17 @@ own container, with the workspace and the agent's home, and nothing else: no
 database, no Telegram token, no keys of yours.
 
 The worker connects, sends the agent's arguments as one JSON line, and from then
-on the connection is the agent process's stdin and stdout.
+on the connection is the agent process's stdin and stdout. {"type":
+"close_stdin"} closes its stdin (the turn is over); hanging up cancels it, tools
+and all.
 
     uv run python -m harness.runner
 """
 
 import json
 import os
+import signal
+import socket
 import socketserver
 import subprocess
 import threading
@@ -41,6 +45,7 @@ class Run(socketserver.StreamRequestHandler):
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
+            start_new_session=True,  # its own group, so we can kill its tools too
         )
         print(f"runner: {AGENT} started (pid {proc.pid})")
         stdin = proc.stdin
@@ -50,17 +55,22 @@ class Run(socketserver.StreamRequestHandler):
         assert stdout is not None
         assert stderr is not None
 
-        def to_proc():
+        def to_proc():  # worker -> agent
             try:
                 for line in self.rfile:
-                    stdin.write(line)
-                    stdin.flush()
+                    if json.loads(line).get("type") == "close_stdin":
+                        stdin.close()
+                    else:
+                        stdin.write(line)
+                        stdin.flush()
             except (BrokenPipeError, OSError):
                 pass
-            finally:
+            # The worker hung up. If the agent is still going, that's a cancel
+            # (timeout): kill it and anything it started, even if it's silent.
+            if proc.poll() is None:
                 try:
-                    stdin.close()
-                except (BrokenPipeError, OSError):
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except OSError:
                     pass
 
         def forward_stderr():
@@ -85,6 +95,10 @@ class Run(socketserver.StreamRequestHandler):
                 proc.kill()
                 proc.wait()
             print(f"runner: {AGENT} finished (exit {proc.returncode})")
+            try:  # hang up now: to_proc still holds the socket, so closing alone won't
+                self.request.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass  # the worker already did
 
 
 supervise()  # the sites' own servers (see backends.py)
