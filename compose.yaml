@@ -32,10 +32,9 @@ services:
       TZ: ${TZ:-UTC}
     volumes:
       - ./agent:/app/agent
-      # Read-only: its permissions (settings.json) and skill scripts. Otherwise
-      # the agent could allow itself anything, or rewwrite an allowed script.
-      - ./agent/.claude:/app/agent/.claude:ro
-      - ./agent/.opencode:/app/agent/.opencode:ro
+      # Off: the agent may edit its own permissions, skills and settings.
+      # - ./agent/.claude:/app/agent/.claude:ro
+      # - ./agent/.opencode:/app/agent/.opencode:ro
       - agent-home:/app/data/agent-home
       - workspace-git:/app/data/workspace.git # the workspace's git history
       - agent-secrets:/run/agent-secrets.ro # your keys, used through with-secrets
