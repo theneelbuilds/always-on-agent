@@ -120,7 +120,6 @@ def agent_env():
         "PATH": f"{AGENT_HOME}/.local/bin:{AGENT_HOME}/.fly/bin:{os.environ['PATH']}",
         "NPM_CONFIG_PREFIX": f"{AGENT_HOME}/.local",  # npm install -g lands there too
         "HOME": str(AGENT_HOME),
-        "HOME": str(AGENT_HOME),
         "LANG": os.environ.get("LANG", "en_US.UTF-8"),
         "TERM": os.environ.get("TERM", "xterm-256color"),
         "TMPDIR": os.environ.get("TMPDIR", "/tmp"),
@@ -138,6 +137,9 @@ def agent_env():
     }
     if AGENT == "claude":
         env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1"
+        # Let background subagents run up to 30 min after a turn before
+        # stopping them (Claude Code's default is 10 min).
+        env["CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"] = "1800000"
     return env
 
 
