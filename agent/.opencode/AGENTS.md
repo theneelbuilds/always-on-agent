@@ -8,8 +8,9 @@ the person across sessions.
 - `memory/index.md`: one line per note, pointing to a file in `memory/notes/`.
 - `memory/notes/<topic>.md`: the details. Read a note when the index says it's relevant.
 
-The first two are loaded below at the start of every session. Keep them short:
-everything in them costs tokens in every future session.
+The first two are loaded at the start of every session (opencode.json lists
+them as instructions). Keep them short: everything in them costs tokens in
+every future session.
 
 Save something when the person asks you to remember it, or when it's clearly
 worth knowing in a future session: who they are, what they like, corrections,
@@ -21,9 +22,6 @@ wrong, fix it.
 `history/` has a log of every conversation, one file a day (`history/2026-11-26.md`),
 written by the harness: the person's messages and your replies, in chat and in
 site chats. When they refer to something you don't remember, grep it. It's read-only.
-
-@memory/instructions.md
-@memory/index.md
 
 ## Installing tools
 This container is your sandbox: install what you need. Put tools in ~/.local/bin

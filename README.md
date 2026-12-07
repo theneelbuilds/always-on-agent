@@ -2,7 +2,7 @@ Always On Agent
 
 A minimal always-on personal agent, built to show how the pieces of an agent that lives on a server fit together: an inbox, timers, memory, permissions and an outbox, around Claude Code as the brain.
 
-This is the repo for the Neural Breakdown video on building an always-on agent from scratch, based on Anthropic's "Building always-on agents". You can cycle through individual commits of this repo (`stage 1` to `stage 20`) and see how the full project came to life. The stages use a flat file layout, as built in the video; the last commits move the files into folders and add the docs.
+This repo doubles as a walkthrough of how the project came together, one commit at a time. The early stages use a flat file layout as it was first built; later commits move the files into folders and add the docs.
 
 **Want your own?** Follow [ONBOARDING.md](ONBOARDING.md): install Docker, run `./setup`, and you're chatting with it on Telegram in about 20 minutes, on your own computer or a small server.
 
@@ -38,7 +38,11 @@ We follow a simple "inbox" and "outbox" approach for inputting prompts into the 
 | `channels/` | `telegram` and `console`: messages in, replies out |
 | `web/` | the private sites (with their chat widget) and the secrets page |
 | `onboarding/` | the setup wizard behind `./setup`, terminal and web |
-| `agent/` | the agent's own workspace: `CLAUDE.md`, skills, settings, and (at runtime) its memory, sites and uploads |
+| `agent/` | the agent's own workspace: `CLAUDE.md` / `.opencode/AGENTS.md`, skills, settings, and (at runtime) its memory, sites and uploads |
 | `bin/`, `config/` | the `with-secrets` wrapper, and Tailscale's serve config |
 
 Run it with `docker compose up -d` after `./setup`. Poke it from the terminal with `docker compose exec worker python -m harness.agentctl watch` (or `say "hi"`, `inbox`, `timers`).
+
+## Engines
+
+The brain is pluggable. `AGENT=claude` in `.env` (the default) runs Claude Code; `AGENT=opencode` runs [OpenCode](https://opencode.ai), which works without a Claude login (a free model is fine). Choose once with `AGENT=opencode ./setup`, or change it later in `.env`. The harness, MCP tools, skills and memory are the same either way: `agent/.opencode/` mirrors what Claude Code reads from `agent/.claude/`.

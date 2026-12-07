@@ -107,6 +107,34 @@ def mcp_config():
     return {"mcpServers": {"harness": {"type": "http", "url": MCP_URL}}}
 
 
+def opencode_config(harness=True):
+    """OpenCode's project config: the same MCP server, and ours only. Written
+    into the workspace because OpenCode doesn't take Claude Code's flags."""
+    WORKSPACE.mkdir(parents=True, exist_ok=True)
+    config = {
+        "$schema": "https://opencode.ai/config.json",
+        # OpenCode doesn't read .opencode/AGENTS.md by itself, and it doesn't
+        # expand Claude Code's @memory/... imports: list them as instructions.
+        "instructions": [
+            ".opencode/AGENTS.md",
+            "memory/instructions.md",
+            "memory/index.md",
+        ],
+        "mcp": {
+            "servers": {
+                "harness": {
+                    "type": "remote",
+                    "url": MCP_URL,
+                    "oauth": False,
+                    "codemode": False,  # plain tools (send_message, ...), like Claude Code sees
+                    "disabled": not harness,
+                }
+            }
+        },
+    }
+    (WORKSPACE / "opencode.json").write_text(json.dumps(config, indent=2) + "\n")
+
+
 def agent_env():
     """A clean environment: nothing from your shell leaks in, and HOME points at
     the agent's own home, so Claude Code ignores your plugins, skills, MCP, CLAUDE.md."""
@@ -116,7 +144,7 @@ def agent_env():
         **{k: v for k, v in os.environ.items() if v},
     }  # a blank variable doesn't hide .env
     token = config.get(TOKEN_ENV)
-    if not token:
+    if not token and AGENT == "claude":
         raise RuntimeError(f"No {TOKEN_ENV}. {TOKEN_HELP}")
 
     env = {
@@ -129,7 +157,6 @@ def agent_env():
         "TERM": os.environ.get("TERM", "xterm-256color"),
         "TMPDIR": os.environ.get("TMPDIR", "/tmp"),
         "TZ": os.environ.get("TZ", "UTC"),  # the person's timezone, for "at 6pm"
-        TOKEN_ENV: token,
         "DISABLE_AUTOUPDATER": "1",  # don't install updates into the agent's home
         # Where the agent's sites are reachable (the sites skill prints links with it).
         "SITES_URL": config.get("SITES_URL", "http://127.0.0.1:8080"),
@@ -139,7 +166,10 @@ def agent_env():
         "GIT_DIR": str(WORKSPACE_GIT),
         "GIT_WORK_TREE": str(WORKSPACE),
         "MCP_TOOL_TIMEOUT": "600000",  # let `approve` wait for the person (ms)
+        "MCP_URL": MCP_URL,  # OpenCode reads it from its config (opencode_config)
     }
+    if token:  # a free OpenCode model needs no key
+        env[TOKEN_ENV] = token
     if AGENT == "claude":
         env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1"
         # Let background subagents run up to 30 min after a turn before
@@ -383,18 +413,25 @@ def run_agent(
         }
 
     else:
+        prepare_home()  # OpenCode doesn't go through the runner, so do its setup here
+        opencode_config(harness)
         command = [
             CMD,
             "run",
             "--format",
             "json",
             *MODEL_FLAG,
+            "--auto",  # like Claude Code's auto mode: allow what isn't denied
         ]
         if session_id:
             command += ["--session", session_id]
         else:
             command += ["--archived"]
-        command.append(prompt)
+        # OpenCode has no flag for an extra system prompt, so it goes at the
+        # start of the first message of a session.
+        command.append(
+            f"{system.strip()}\n\n{prompt}" if system and session_id is None else prompt
+        )
 
         # Its own process group, so a timeout can kill opencode and its tools
         # (not just opencode), the same way the runner does for Claude Code.

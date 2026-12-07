@@ -27,11 +27,12 @@
 <h1>Set up your agent</h1>
 <p class="lead">Five steps, about 15 minutes. Each one is checked as you go.</p>
 
-<section class="step" id="s-claude"><h2><span class="num"><span>1</span></span>Claude login</h2>
-  <p class="already" hidden>Already set. Paste a new token below only to replace it.</p>
-  <ol><li>In the terminal on your server (or any computer with Claude Code), run <code>claude setup-token</code>.</li>
+<section class="step" id="s-claude"><h2><span class="num"><span>1</span></span><span id="agent-title">Claude login</span></h2>
+  <p class="already" id="agent-already" hidden>Already set. Paste a new token below only to replace it.</p>
+  <ol id="agent-help"><li>In the terminal on your server (or any computer with Claude Code), run <code>claude setup-token</code>.</li>
     <li>Open the link it shows, log in with your Claude account (Pro or Max), and paste the code back there.</li>
     <li>It prints a token starting with <code>sk-ant-oat</code>. Paste it here.</li></ol>
+  <p id="agent-help-opencode" hidden>Using <a href="https://opencode.ai" target="_blank">OpenCode</a>. Its free models need <b>no key</b>: press <b>Check</b> with the box empty to continue. Paste an API key only if you use a paid model.</p>
   <div class="row"><input id="claude" placeholder="sk-ant-oat01-…" autocomplete="off"><button data-check="claude">Check</button></div>
   <div class="msg"></div></section>
 
@@ -72,6 +73,14 @@
 <script>
 const state = /*STATE*/{};
 const done = {claude: state.claude, telegram: state.telegram, chat: state.telegram, tz: false, tailscale: state.tailscale};
+if (state.agent === "opencode") {
+  done.claude = true;  // free models need no key
+  document.getElementById("agent-title").textContent = "OpenCode login";
+  document.getElementById("agent-help").hidden = true;
+  document.getElementById("agent-help-opencode").hidden = false;
+  document.getElementById("agent-already").textContent = "Already set. Paste a new key below only to replace it.";
+  document.getElementById("claude").placeholder = "API key (optional)";
+}
 
 function mark() {
   for (const [id, ok] of Object.entries({claude: done.claude, telegram: done.telegram && done.chat, tz: done.tz,
@@ -101,6 +110,9 @@ const messages = {
   tz: ["Checking…", "✓ Saved.", "✗ Unknown timezone. Use a name like America/New_York."],
   tailscale: ["Checking…", "✓ Looks right.", "✗ That's not a whole auth key. It starts with tskey-auth-. Copy all of it, or generate a new one."],
 };
+if (state.agent === "opencode") {
+  messages.claude = ["Checking…", "✓ OpenCode is ready.", "✗ That key doesn't work. Try again, or leave it empty for a free model."];
+}
 document.querySelectorAll("[data-check]").forEach(button => button.onclick = async () => {
   const kind = button.dataset.check, input = document.getElementById(kind);
   const msg = kind === "chat" ? document.getElementById("chat-msg") : button.closest(".step").querySelector(".msg");

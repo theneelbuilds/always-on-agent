@@ -17,6 +17,9 @@ wheels/
 /secrets/
 /updates/
 
+# Written at runtime for OpenCode (MCP server, instructions)
+/agent/opencode.json
+
 # Agent data directories
 data/
 # agent/

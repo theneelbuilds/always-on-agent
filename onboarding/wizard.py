@@ -167,7 +167,7 @@ def step(number, title):
 
 
 def cli():
-    env, new = read_env(), {}
+    env, new = read_env(), {"AGENT": AGENT}  # so the choice sticks in .env
     print("Let's set up your agent. Five steps, about 15 minutes.")
 
     step(1, "Agent login")
@@ -184,10 +184,18 @@ def cli():
             )
         else:
             print(
-                "Get an OpenCode API key from https://opencode.ai and paste it here.\n"
+                "OpenCode's free models need no key: press Enter to skip.\n"
+                "If you use a paid model, paste its API key from https://opencode.ai.\n"
             )
         while True:
-            token = ask("\nPaste the token it printed")
+            token = ask(
+                "\nPaste the token it printed"
+                if AGENT == "claude"
+                else "\nPaste the key (or press Enter for a free model)"
+            )
+            if AGENT == "opencode" and not token.strip():
+                print("✓ Using OpenCode's free model.")
+                break
             print("Checking it...")
             if check_agent(token):
                 print(f"✓ {AGENT} login works.")
@@ -279,8 +287,14 @@ class Wizard(
     def do_GET(self):
         if self.path == "/":
             env = read_env()
+            token_env = (
+                "CLAUDE_CODE_OAUTH_TOKEN"
+                if AGENT == "claude"
+                else "OPENCODE_API_KEY"
+            )
             state = {
-                "claude": bool(env.get("CLAUDE_CODE_OAUTH_TOKEN")),
+                "agent": AGENT,
+                "claude": bool(env.get(token_env)),
                 "telegram": bool(env.get("TELEGRAM_CHAT_ID")),
                 "tz": env.get("TZ") or os.environ.get("HOST_TZ", ""),
                 "tailscale": bool(env.get("TS_AUTHKEY")),
@@ -300,8 +314,12 @@ class Wizard(
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         value = body.get("value", "").strip()
         if self.path == "/check/claude":
-            ok = check_claude(value)
-            self.pending["CLAUDE_CODE_OAUTH_TOKEN"] = value if ok else None
+            if AGENT == "claude":
+                ok = check_claude(value)
+                self.pending["CLAUDE_CODE_OAUTH_TOKEN"] = value if ok else None
+            else:  # OpenCode: a key is optional, its free models need none
+                ok = not value or check_agent(value)
+                self.pending["OPENCODE_API_KEY"] = value if value and ok else None
             answer = {"ok": ok}
         elif self.path == "/check/telegram":
             bot = check_telegram(value)
@@ -336,7 +354,7 @@ class Wizard(
         if self.path == "/finish":  # saved: stop the page so ./setup can start the agent
             threading.Thread(target=self.server.shutdown).start()
 
-    pending = {}  # checked values, written to .env on Finish
+    pending = {"AGENT": AGENT}  # checked values, written to .env on Finish
 
     def log_message(self, format: str, *args):  # keep the terminal quiet
         pass

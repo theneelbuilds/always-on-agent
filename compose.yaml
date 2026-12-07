@@ -95,9 +95,12 @@ services:
     environment:
       SITES_HOST: 0.0.0.0
       RUNNER: runner:9000 # site chats run in the runner, like everything the agent does
+      AGENT: ${AGENT:-claude}
+      OPENCODE_API_KEY: ${OPENCODE_API_KEY:-}
+      MCP_URL: http://mcp:8001/mcp
       TZ: ${TZ:-UTC} # local times in the conversation log
     volumes:
-      - ./agent/sites:/app/agent/sites:ro
+      - ./agent:/app/agent # site chats edit pages here (Claude edits in the runner)
       - ./agent/sites-data:/app/agent/sites-data  # what pages save; the backends' ports
       - chat-history:/app/agent/history           # site chats go in the conversation log
       - agent-secrets:/run/agent-secrets:ro       # to mask secrets in the log
