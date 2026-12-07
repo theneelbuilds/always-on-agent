@@ -22,6 +22,7 @@ from harness.agent import (
     prepare_home,
     trust_workspace,
 )
+from harness.backends import supervise
 
 HOST = os.environ.get(
     "RUNNER_HOST", "127.0.0.1"
@@ -86,6 +87,7 @@ class Run(socketserver.StreamRequestHandler):
             print(f"runner: {AGENT} finished (exit {proc.returncode})")
 
 
+supervise()  # the sites' own servers (see backends.py)
 socketserver.ThreadingTCPServer.allow_reuse_address = True
 print(f"runner: waiting for the worker on {HOST}:9000")
 socketserver.ThreadingTCPServer((HOST, 9000), Run).serve_forever()

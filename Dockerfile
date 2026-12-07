@@ -14,7 +14,7 @@ COPY --chmod=755 bin/with-secrets /usr/local/bin/with-secrets
 USER agent
 WORKDIR /app
 # Mount points for the volumes, created as `agent` so the volumes are writable by it.
-RUN mkdir -p data/agent-home data/workspace.git agent/sites agent/history
+RUN mkdir -p data/agent-home data/workspace.git agent/sites agent/sites-data agent/history
 
 # Node.js for OpenCode CLI.
 RUN apt-get update && apt-get install -y --no-install-recommends nodejs npm \
