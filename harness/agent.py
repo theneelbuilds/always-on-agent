@@ -27,6 +27,11 @@ RUNNER = os.environ.get("RUNNER", "127.0.0.1:9000")
 MCP_URL = os.environ.get("MCP_URL", "http://127.0.0.1:8001/mcp")
 
 AGENT = os.environ.get("AGENT", "claude").lower()
+if AGENT not in ("claude", "opencode"):
+    # A shell (or a tool) may set a generic AGENT of its own. Don't crash the
+    # harness over it; fall back to Claude and say so in the logs.
+    print(f"agent: AGENT={AGENT!r} is not an engine; using claude", file=sys.stderr)
+    AGENT = "claude"
 
 # Added on top of Claude Code's own system prompt. Only the last message of a
 # turn reaches the person (see `result`); everything before it stays internal.
@@ -229,7 +234,13 @@ def parse_usage(data):
 
 
 def trust_workspace():
-    """Claude Code ignores a project's .claude/settings.json until you accept a one-time "trust this folder" dialog. This is the agent's own home, so we record that answer for it directly."""
+    """Claude Code ignores a project's .claude/settings.json until you accept a one-time "trust this folder" dialog. This is the agent's own home, so we record that answer for it directly.
+
+    Claude Code keeps this in $HOME/.claude.json. OpenCode has its own config
+    and state under the home (opencode.json in the workspace, and
+    ~/.config/opencode + ~/.local/share/opencode), so there's nothing to do."""
+    if AGENT != "claude":
+        return
     path = AGENT_HOME / ".claude.json"
     data = json.loads(path.read_text()) if path.exists() else {}
     project = data.setdefault("projects", {}).setdefault(str(WORKSPACE), {})

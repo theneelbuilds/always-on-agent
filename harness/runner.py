@@ -24,7 +24,6 @@ from harness.agent import (
     WORKSPACE,
     agent_env,
     prepare_home,
-    trust_workspace,
 )
 from harness.backends import supervise
 
@@ -36,7 +35,6 @@ HOST = os.environ.get(
 class Run(socketserver.StreamRequestHandler):
     def handle(self):
         args = json.loads(self.rfile.readline())
-        trust_workspace()
         prepare_home()
         proc = subprocess.Popen(
             [CMD, *args],
