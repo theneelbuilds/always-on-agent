@@ -107,7 +107,7 @@ def mcp_config():
     return {"mcpServers": {"harness": {"type": "http", "url": MCP_URL}}}
 
 
-def opencode_config(harness=True):
+def opencode_config():
     """OpenCode's project config: the same MCP server, and ours only. Written
     into the workspace because OpenCode doesn't take Claude Code's flags."""
     WORKSPACE.mkdir(parents=True, exist_ok=True)
@@ -127,7 +127,6 @@ def opencode_config(harness=True):
                     "url": MCP_URL,
                     "oauth": False,
                     "codemode": False,  # plain tools (send_message, ...), like Claude Code sees
-                    "disabled": not harness,
                 }
             }
         },
@@ -414,7 +413,7 @@ def run_agent(
 
     else:
         prepare_home()  # OpenCode doesn't go through the runner, so do its setup here
-        opencode_config(harness)
+        opencode_config()
         command = [
             CMD,
             "run",
