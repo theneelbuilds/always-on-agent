@@ -39,8 +39,8 @@ services:
       - agent-home:/app/data/agent-home
       - opencode-home:/app/data/opencode-home # its home too, so installed tools persist
       - workspace-git:/app/data/workspace.git # the workspace's git history
-      - agent-secrets:/run/agent-secrets.ro # your keys, used through with-secrets
-      - chat-history:/app/agent/history.ro # the conversation log: it can read, not change
+      - agent-secrets:/run/agent-secrets:ro # your keys, used through with-secrets
+      - chat-history:/app/agent/history:ro # the conversation log: it can read, not change
 
   worker:
     <<: *harness
@@ -77,7 +77,7 @@ services:
 
   telegram:
     <<: *harness
-    command: python -m harness.telegram
+    command: python -m channels.telegram
     environment:
       <<: *harness-env
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
