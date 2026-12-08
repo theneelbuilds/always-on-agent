@@ -9,7 +9,8 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 # .env is the one place for these: values left over in your shell (say, from an
-# earlier manual setup) would otherwise win over it.
+# earlier manual setup) would otherwise win over it. AGENT is the exception:
+# `AGENT=opencode ./setup` chooses the engine (setup writes it to .env).
 unset CLAUDE_CODE_OAUTH_TOKEN OPENCODE_API_KEY TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID \
       TS_AUTHKEY TS_HOSTNAME SITES_URL SECRETS_URL COMPOSE_PROJECT_NAME SETUP_PORT TZ
 
