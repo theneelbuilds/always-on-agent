@@ -18,7 +18,7 @@ marks = ",".join("?" * len(USER_SOURCES))
 IDLE_LIMIT_MINUTES = 60  # the prompt cache lives ~1h, so resuming within it is cheap
 
 # User messages that may join the current run (batching or sterring): pending, from a person, and not past a pending /new, which must slit the conversation.
-JOINABLE = f"""status = 'pending' AND source IN ({marks}) AND trim(text) NOT IN ('/new', '/dream', 'commit')
+JOINABLE = f"""status = 'pending' AND source IN ({marks}) AND trim(text) NOT IN ('/new', '/dream', '/commit')
     AND id < (SELECT coalesce(min(id), 1e18) FROM events
               WHERE status = 'pending' AND trim(text) = '/new')"""
 
