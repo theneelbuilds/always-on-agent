@@ -1,6 +1,8 @@
 """The Telegram channel: the same job as channels/console.py, over Telegram's Bot API.
 
-In: long-poll getUpdates -> a row in `events` (source 'telegram')
+In:  long-poll getUpdates -> a row in `events` (source 'telegram')
+     Files (photos, documents, voice...) are saved in agent/uploads/, and
+     the event tells the agent where
 Out: pending 'telegram' rows in `outbox` -> sendMessage
 Approvals: a message with Approve / Deny buttons; a press updates `approvals`
 
@@ -97,8 +99,11 @@ def receive():
         for update in updates:
             offset = update["update_id"] + 1
             OFFSET_FILE.write_text(str(offset))  # "seen", even if we crash below
-            if "callback_query" in update:  # "seen", even if we crash below
-                answer(db, update["callback_query"])
+            if "callback_query" in update:  # someone pressed Approve / Deny
+                try:
+                    answer(db, update["callback_query"])
+                except Exception as error:
+                    print(f"telegram: approval answer failed ({error})")
                 continue
             message = update.get("message")
             if not message:
@@ -133,12 +138,16 @@ def receive():
             )
             print(f"telegram: in  {text!r}")
             # 👀 = "got it". The reply comes later, through the outbox.
-            call(
-                "setMessageReaction",
-                chat_id=chat_id,
-                message_id=message["message_id"],
-                reaction=[{"type": "emoji", "emoji": "👀"}],
-            )
+            # Only cosmetic: if it fails, log it and keep listening.
+            try:
+                call(
+                    "setMessageReaction",
+                    chat_id=chat_id,
+                    message_id=message["message_id"],
+                    reaction=[{"type": "emoji", "emoji": "👀"}],
+                )
+            except Exception as error:
+                print(f"telegram: reaction failed ({error})")
 
 
 def answer(db, press):
