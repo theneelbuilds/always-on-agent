@@ -1,4 +1,4 @@
-"""Dreaming: a separate run that reiews what the person said since the last dream and updates memory/ to match. The strategy is in the dreaming skill (agent/.claude/skills/dreaming); this file only starts the run.
+"""Dreaming: a separate run that reviews what the person said since the last dream and updates memory/ to match. The strategy is in the dreaming skill (agent/.claude/skills/dreaming); this file only starts the run.
 
 uv run python -m harness.dream     # by hand
 /dream              # from chat; also runs nightly (see scheduler.py)
@@ -10,7 +10,7 @@ from harness.agent import MEMORY, ROOT, run_agent
 
 LAST_DREAM = ROOT / "data" / "last-dream"  # when the last dream started (UTC)
 
-# The two memory files loaded into every session (see agent/CLAUDE.md). Every character in them is paid for on every run, so they get a size limit.
+# The two memory files loaded into every session (see agent/.claude/CLAUDE.md). Every character in them is paid for on every run, so they get a size limit.
 LIMITS = {"instructions.md": 2000, "index.md": 3000}  # characters, ~4 per tokens
 
 

@@ -1,4 +1,4 @@
-"""Poke the agent fro the terminal.
+"""Poke the agent from the terminal.
 
 uv run python -m harness.agentctl say "hello"     # put an event in the inbox
 uv run python -m harness.agentctl inbox           # show recent events

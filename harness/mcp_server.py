@@ -31,7 +31,7 @@ def local(utc_text):
 
 
 def describe(tool_name, tool_input):
-    """What the agent wants to do, in a form a person can judget quickly."""
+    """What the agent wants to do, in a form a person can judge quickly."""
     if tool_name == "Bash":
         why = (
             f"\n\n({tool_input['description']})"
@@ -167,7 +167,7 @@ def list_timers() -> str:
 
 @server.tool()
 def cancel_timer(timer_id: int) -> str:
-    """Concel a follow-up that hasn't fired yet, or stop schedule."""
+    """Cancel a follow-up that hasn't fired yet, or stop a schedule."""
     cancelled = (
         connect()
         .execute(

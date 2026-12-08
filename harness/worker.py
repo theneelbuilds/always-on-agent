@@ -17,7 +17,7 @@ marks = ",".join("?" * len(USER_SOURCES))
 # Session policy for the chat: resume if the last run was recent, else start fresh.
 IDLE_LIMIT_MINUTES = 60  # the prompt cache lives ~1h, so resuming within it is cheap
 
-# User messages that may join the current run (batching or sterring): pending, from a person, and not past a pending /new, which must slit the conversation.
+# User messages that may join the current run (batching or steering): pending, from a person, and not past a pending /new, which must split the conversation.
 JOINABLE = f"""status = 'pending' AND source IN ({marks}) AND trim(text) NOT IN ('/new', '/dream', '/commit')
     AND id < (SELECT coalesce(min(id), 1e18) FROM events
               WHERE status = 'pending' AND trim(text) = '/new')"""
@@ -39,7 +39,7 @@ def pick_session():
 
 
 def recent_chat(before_id, pairs=3):
-    """The last few exchanges of the chat (since the last /new); what the person said and what the agent answered, without any tool calls. A new session gets them, so "and the second one?" still makers sense after a break."""
+    """The last few exchanges of the chat (since the last /new): what the person said and what the agent answered, without any tool calls. A new session gets them, so "and the second one?" still makes sense after a break."""
     rows = db.execute(
         f"""
         SELECT text, reply FROM events
@@ -50,7 +50,7 @@ def recent_chat(before_id, pairs=3):
         """,
         (*USER_SOURCES, before_id),
     ).fetchall()
-    exchanges = []  # messages answered together (batching) chare one reply
+    exchanges = []  # messages answered together (batching) share one reply
     for row in reversed(rows):
         if exchanges and exchanges[-1][-1] == row["reply"]:
             exchanges[-1][0].append(row["text"])
