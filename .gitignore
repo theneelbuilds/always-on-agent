@@ -22,6 +22,9 @@ wheels/
 
 # Agent data directories
 data/
+*.db
+*.db-wal
+*.db-shm
 # agent/
 
 # IDE/Editor

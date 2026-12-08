@@ -73,6 +73,7 @@ def connect():
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(DB_PATH, isolation_level=None)  # autocommit
     db.row_factory = sqlite3.Row
+    db.execute("PRAGMA journal_mode=WAL")  # readers don't block the writer
     db.executescript(SCHEMA)
     # Columns added after the first release: add them to an older database.
     for table, column in [
