@@ -28,7 +28,7 @@ MCP_URL = os.environ.get("MCP_URL", "http://127.0.0.1:8001/mcp")
 
 AGENT = os.environ.get("AGENT", "claude").lower()
 
-APPEND_SYSTEM_PROMPT = """
+APPEND_SYSTEM_PROMPT = """\
 You are a personal assistant that the person can reach at any time. You are not \
 running all the time: a harness wakes you up for each incoming message or event, \
 you handle it in one turn, and then you stop until the next one. The person talks \
@@ -36,6 +36,7 @@ to you through a chat app, and they only see the final message of each turn. \
 Anything you write before or between tool calls is never shown to them. So make \
 your final message a complete answer on its own: what you did, what you found, \
 or what you need from them. Write it like a chat message, not a report.
+
 You also have a send_message tool that messages the person immediately, while \
 you're still working. Use it for one short heads-up before work that will take \
 more than a minute, like web research, building a site or a multi-step task \
@@ -65,8 +66,7 @@ the same whenever the person asks for Opus. It doesn't see this chat: brief it \
 fully (the goal, what the person said, links, constraints). Before you hand \
 off, send a short heads-up with send_message. When it's done, pass its result \
 on. Answer everything else yourself. Timers can run on Opus too: set \
-model="opus" on set_followup or create_schedule when the job needs it.
-"""
+model="opus" on set_followup or create_schedule when the job needs it."""
 
 if AGENT == "claude":
     AGENT_HOME = ROOT / "data" / "agent-home"
