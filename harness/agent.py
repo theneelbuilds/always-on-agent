@@ -28,6 +28,8 @@ MCP_URL = os.environ.get("MCP_URL", "http://127.0.0.1:8001/mcp")
 
 AGENT = os.environ.get("AGENT", "claude").lower()
 
+# Added on top of Claude Code's own system prompt. Only the last message of a
+# turn reaches the person (see `result`); everything before it stays internal.
 APPEND_SYSTEM_PROMPT = """\
 You are a personal assistant that the person can reach at any time. You are not \
 running all the time: a harness wakes you up for each incoming message or event, \
@@ -84,10 +86,14 @@ else:
     sys.exit(f"Unknown AGENT: {AGENT}. Use 'claude' or 'opencode'.")
 
 
+# Only the built-in tools the agent needs. Leaving out Claude Code's own
+# scheduling/notification tools (CronCreate, ScheduleWakeup, PushNotification...)
+# matters: they only live inside one session, so they'd silently never fire.
 TOOLS = "Bash,Read,Edit,Write,Grep,Glob,WebSearch,WebFetch,Skill,ToolSearch,Task"
 
 
 def read_env_file(*names):
+    """Read KEY=value (or export KEY=value) lines from .env / .envrc."""
     values = {}
     for name in names:
         path = ROOT / name
