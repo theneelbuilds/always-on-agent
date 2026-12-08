@@ -5,7 +5,7 @@ sees); when the harness needs GitHub, it mints a token that lasts one hour and
 reaches only the repos and permissions it asks for.
 
 One-time setup: create the app, then install it on your repos. ./setup does
-this step for you (see onboarding.github.py); on its own:
+this step for you (see onboarding/wizard.py); on its own:
 
     uv run python -m harness.github          # then open http://localhost:8090/github
 """

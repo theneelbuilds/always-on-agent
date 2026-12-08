@@ -110,7 +110,7 @@ When setup finishes, it prints your agent's private links:
 
 - Say **hi** to your bot. You'll see 👀, then an answer.
 - "Remind me to call mom in 10 minutes."
-"Every morning at 8, send me the weather where I live."
+- "Every morning at 8, send me the weather where I live."
 - "Make me a page comparing three budget laptops." You get a link, and
   the page has a chat button for questions and changes.
 - Send it a photo or a PDF with a question.

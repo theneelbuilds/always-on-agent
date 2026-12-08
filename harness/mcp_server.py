@@ -4,6 +4,7 @@ A service of its own: the agent reaches it over HTTP (see mcp_config in agent.py
     send_message                        talk to the person mid-turn
     set_followup / create_schedule      wake yourself up later, once or repeatedly
     list_timers / cancel_timer          see and cancel both
+    check_for_update / request_update   update the harness itself (bin/update)
     approve                             Claude Code asks it before anything not allowed
 """
 
