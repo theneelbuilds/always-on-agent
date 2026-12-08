@@ -17,7 +17,9 @@ import tempfile
 import threading
 import time
 import urllib.request
+from collections.abc import Mapping
 from pathlib import Path
+from typing import ClassVar
 
 from harness import github
 
@@ -32,8 +34,8 @@ TUNNEL_HINT = f"(On a server: log in with  ssh -L {BROWSER_PORT}:localhost:{BROW
 # --- .env --------------------------------------------------------------------
 
 
-def read_env():
-    values = {}
+def read_env() -> dict[str, str]:
+    values: dict[str, str] = {}
     if ENV.exists():
         for line in ENV.read_text().splitlines():
             if "=" in line and not line.lstrip().startswith("#"):
@@ -42,7 +44,7 @@ def read_env():
     return values
 
 
-def engine():
+def engine() -> str:
     """The engine to set up: an explicit AGENT=claude|opencode wins; otherwise
     keep the choice already in .env, and fall back to Claude."""
     for value in (os.environ.get("AGENT", ""), read_env().get("AGENT", "")):
@@ -55,8 +57,8 @@ def engine():
 AGENT = engine()
 
 
-def write_env(updates):
-    """Change some lines of .env, keep the rest."""
+def write_env(updates: Mapping[str, str | None]):
+    """Change some lines of .env, keep the rest. Empty/None values are dropped."""
     values = {**read_env(), **{k: v for k, v in updates.items() if v}}
     ENV.write_text(
         "# Written by ./setup. Run it again to change anything.\n"
@@ -98,6 +100,7 @@ def check_claude(token):
             capture_output=True,
             text=True,
             timeout=120,
+            check=False,
         )
     except subprocess.TimeoutExpired:
         return False
@@ -118,7 +121,7 @@ def check_telegram(token):
     """The bot's @name if the token works, else None."""
     try:
         return "@" + telegram(token, "getMe")["username"]
-    except Exception:
+    except Exception:  # noqa: BLE001 - any failure means "token invalid"
         return None
 
 
@@ -156,7 +159,7 @@ def prepare_folders():
         folder = PROJECT / name
         folder.mkdir(exist_ok=True)
         if folder.stat().st_uid == 0:
-            subprocess.run(["chown", "-R", "1000:1000", str(folder)])
+            subprocess.run(["chown", "-R", "1000:1000", str(folder)], check=False)
 
 
 # --- the terminal version -----------------------------------------------------
@@ -193,6 +196,7 @@ def cli():
             subprocess.run(
                 ["claude", "setup-token"],
                 env={"PATH": os.environ["PATH"], "HOME": tempfile.mkdtemp()},
+                check=False,
             )
         else:
             print(
@@ -213,7 +217,7 @@ def cli():
                 print(f"✓ {AGENT} login works.")
                 new[token_env] = token
                 break
-            print(f"✗ That token doesn't work. Copy it again and try again.")
+            print("✗ That token doesn't work. Copy it again and try again.")
 
     step(2, "Telegram")
     if not keep("Your Telegram bot", env.get("TELEGRAM_BOT_TOKEN")):
@@ -366,17 +370,21 @@ class Wizard(
         if self.path == "/finish":  # saved: stop the page so ./setup can start the agent
             threading.Thread(target=self.server.shutdown).start()
 
-    pending = {"AGENT": AGENT}  # checked values, written to .env on Finish
+    # Checked values, written to .env on Finish. None marks a check that failed.
+    pending: ClassVar[dict[str, str | None]] = {"AGENT": AGENT}
 
     def log_message(self, format: str, *args):  # keep the terminal quiet
         pass
 
 
+class WizardServer(http.server.ThreadingHTTPServer):
+    wizard = True  # github.Setup: keep serving GitHub pages until Finish
+
+
 def web():
-    server = http.server.ThreadingHTTPServer(
+    server = WizardServer(
         (os.environ.get("SETUP_HOST", "127.0.0.1"), github.PORT), Wizard
     )
-    server.wizard = True
     print(f"Open {github.SETUP_URL} in your browser.\n" + TUNNEL_HINT)
     server.serve_forever()  # until Finish
     print("✓ Saved. Starting your agent...")
