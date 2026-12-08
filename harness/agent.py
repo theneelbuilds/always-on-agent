@@ -16,7 +16,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).parents[1]  # the repo
 WORKSPACE = ROOT / "agent"  # where the agent works
-MEMORY = WORKSPACE / "memory"  # its memory across sessions (see agent/CLAUDE.md)
+MEMORY = WORKSPACE / "memory"  # its memory across sessions (see agent/.claude/CLAUDE.md)
 # The workspace is a git repo, but its history lives here, outside agent/
 # (agent/ itself sits inside this project's repo). GIT_DIR points git at it.
 WORKSPACE_GIT = ROOT / "data" / "workspace.git"
@@ -137,7 +137,6 @@ def opencode_config():
 def agent_env():
     """A clean environment: nothing from your shell leaks in, and HOME points at
     the agent's own home, so Claude Code ignores your plugins, skills, MCP, CLAUDE.md."""
-    # token = os.environ.get(TOKEN_ENV) or read_env_file(".env", "envrc").get(TOKEN_ENV)
     config = {
         **read_env_file(".env", ".envrc"),
         **{k: v for k, v in os.environ.items() if v},
@@ -224,7 +223,7 @@ def parse_usage(data):
 
 
 def trust_workspace():
-    """Claude Code ignores a project's .claude/settings.json until you accept a one-time "trust this folder" dialog. This is the agnet's own home, so we record that answer for it directly."""
+    """Claude Code ignores a project's .claude/settings.json until you accept a one-time "trust this folder" dialog. This is the agent's own home, so we record that answer for it directly."""
     path = AGENT_HOME / ".claude.json"
     data = json.loads(path.read_text()) if path.exists() else {}
     project = data.setdefault("projects", {}).setdefault(str(WORKSPACE), {})
@@ -261,7 +260,7 @@ def run_agent(
     on_event=None,
 ):
     """Run one turn on `model` ('sonnet' or 'opus'). session_id=None starts a new session, otherwise resumes it (keep one model per session).
-    For site chats (web/sties.py): harness=False leaves out our MCP tools and approvals, extra adds CLI arguments, and on_event sees every line.
+    For site chats (web/sites.py): harness=False leaves out our MCP tools and approvals, extra adds CLI arguments, and on_event sees every line.
 
     Steering: while the turn runs we call more_messages() about once a second.
     Any texts it returns are written to the running process, and Claude reads
@@ -271,17 +270,19 @@ def run_agent(
     # until we close stdin.
     if AGENT == "claude":
         command = [
-            CMD,
             "-p",
-            prompt,
+            "--input-format",
+            "stream-json",
             "--output-format",
             "stream-json",
-            *(["--model", "opus"] if model == "opus" else ["--model", "sonnet"]),
+            "--verbose",
+            "--model",
+            model,
             "--tools",
             tools,
             "--append-system-prompt",
             system,
-            # Auto mode: a classifier lets ordinary commands run and blocks risky ones. Writes to outside systems (the "ask" list in agent/.claude/settings.json) always go to the person, through our MCP server (approve in harness_mcp.py).
+            # Auto mode: a classifier lets ordinary commands run and blocks risky ones. Writes to outside systems (the "ask" list in agent/.claude/settings.json) always go to the person, through our MCP server (approve in mcp_server.py).
             "--permission-mode",
             "auto",
         ]
@@ -377,22 +378,22 @@ def run_agent(
         sock.close()
         if not results:
             raise RuntimeError("agent exited without a result")
-        error = results[-1].get("result") or ";".join(results[-1].get("errors", []))
-        # The saved session is gone (deleted, or a different machine): start fresh.
-        if session_id and "Non conversation found" in error:
-            print("agent: session not found, starting a new one")
-            return run_agent(
-                prompt,
-                None,
-                more_messages,
-                model,
-                tools,
-                system,
-                harness,
-                extra,
-                on_event,
-            )
-        if not results[-1].get("result"):
+        if results[-1].get("is_error"):
+            error = results[-1].get("result") or "; ".join(results[-1].get("errors", []))
+            # The saved session is gone (deleted, or a different machine): start fresh.
+            if session_id and "No conversation found" in error:
+                print("agent: session not found, starting a new one")
+                return run_agent(
+                    prompt,
+                    None,
+                    more_messages,
+                    model,
+                    tools,
+                    system,
+                    harness,
+                    extra,
+                    on_event,
+                )
             raise RuntimeError(error)
 
         usage = [r["usage"] for r in results if "usage" in r]
