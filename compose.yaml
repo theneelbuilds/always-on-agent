@@ -144,6 +144,10 @@ services:
     entrypoint: ["python", "-m", "onboarding.wizard"]
     environment:
       <<: *harness-env
+      # Only when you passed an explicit AGENT; otherwise the wizard keeps
+      # the engine already in .env (and an unrelated AGENT from your shell is
+      # ignored by ./setup).
+      AGENT: ${AGENT:-}
       SETUP_HOST: 0.0.0.0
       SETUP_PORT: ${SETUP_PORT:-8090}  # the port your browser uses (./setup picks a free one)
     ports:

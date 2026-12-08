@@ -23,7 +23,6 @@ from harness import github
 
 PROJECT = Path("/project")  # the folder with compose.yaml, mounted in by ./setup
 ENV = PROJECT / ".env"
-AGENT = os.environ.get("AGENT", "claude").lower()
 TAILSCALE_DNS = "https://login.tailscale.com/admin/dns"
 TAILSCALE_KEYS = "https://login.tailscale.com/admin/settings/keys"
 BROWSER_PORT = os.environ.get("SETUP_PORT", "8090")  # ./setup picks a free one
@@ -41,6 +40,19 @@ def read_env():
                 key, value = line.split("=", 1)
                 values[key.strip()] = value.strip()
     return values
+
+
+def engine():
+    """The engine to set up: an explicit AGENT=claude|opencode wins; otherwise
+    keep the choice already in .env, and fall back to Claude."""
+    for value in (os.environ.get("AGENT", ""), read_env().get("AGENT", "")):
+        value = value.strip().lower()
+        if value in ("claude", "opencode"):
+            return value
+    return "claude"
+
+
+AGENT = engine()
 
 
 def write_env(updates):

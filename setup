@@ -14,6 +14,14 @@ cd "$(dirname "$0")"
 unset CLAUDE_CODE_OAUTH_TOKEN OPENCODE_API_KEY TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID \
       TS_AUTHKEY TS_HOSTNAME SITES_URL SECRETS_URL COMPOSE_PROJECT_NAME SETUP_PORT TZ
 
+# Keep an explicit engine choice (`AGENT=opencode ./setup`). Your shell may also
+# have an unrelated AGENT (OpenCode sets one for its tools): ignore that, so
+# .env still decides the engine.
+case "${AGENT:-}" in
+  claude|opencode) ;;
+  *) unset AGENT ;;
+esac
+
 if ! docker info >/dev/null 2>&1; then
   echo "Docker isn't running. On a desktop, open Docker Desktop. On a server, install it with:"
   echo "  curl -fsSL https://get.docker.com | sh"
