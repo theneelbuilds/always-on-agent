@@ -1,4 +1,4 @@
-Always On Agent
+# Always On Agent
 
 A minimal always-on personal agent, built to show how the pieces of an agent that lives on a server fit together: an inbox, timers, memory, permissions and an outbox, around Claude Code or OpenCode as the brain.
 
